@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 import tempfile
 import os
 from app.pipelines.pdf_ingest import extract_text_from_pdf
-from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_questions
+from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions
 from app.models.schema import Document, Section, MobileCard, Quiz
 
 app = FastAPI(title="Agente IA - API")
@@ -26,8 +26,19 @@ async def ingest_pdf(file: UploadFile = File(...)):
         concepts = extract_concepts(sec["content"])
         raw_cards = generate_cards(concepts)
         mobile_cards = [MobileCard(title=rc.get('concept'), content=rc.get('card')) for rc in raw_cards]
-        q_text = generate_questions(sec["content"])
-        quizzes = [Quiz(question=q_text, type="generated", options=[], answer="", justification="")]
+        q_list = generate_structured_questions(sec["content"])
+        quizzes = []
+        for q in q_list:
+            if isinstance(q, dict) and 'question' in q:
+                quizzes.append(Quiz(
+                    question=q.get('question',''),
+                    type=q.get('type','generated'),
+                    options=q.get('options',[]),
+                    answer=q.get('answer',''),
+                    justification=q.get('justification','')
+                ))
+            else:
+                quizzes.append(Quiz(question=str(q), type='generated', options=[], answer='', justification=''))
 
         sections.append(Section(
             id=sec["id"],

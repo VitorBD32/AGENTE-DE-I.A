@@ -1,9 +1,9 @@
 import sys
 import os
 import json
-from pipelines.pdf_ingest import extract_text_from_pdf
-from pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_questions
-from models.schema import Document, Section, MobileCard, Quiz
+from app.pipelines.pdf_ingest import extract_text_from_pdf
+from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions
+from app.models.schema import Document, Section, MobileCard, Quiz
 
 
 def main():
@@ -27,8 +27,20 @@ def main():
             content = rc.get("card")
             mobile_cards.append(MobileCard(title=title, content=content))
         # Gere questões (guardamos o texto bruto em um Quiz placeholder)
-        q_text = generate_questions(sec["content"])
-        quizzes = [Quiz(question=q_text, type="generated", options=[], answer="", justification="")]
+        q_list = generate_structured_questions(sec["content"])
+        quizzes = []
+        for q in q_list:
+            if isinstance(q, dict) and 'question' in q:
+                # map keys to Quiz model
+                quizzes.append(Quiz(
+                    question=q.get('question',''),
+                    type=q.get('type','generated'),
+                    options=q.get('options',[]),
+                    answer=q.get('answer',''),
+                    justification=q.get('justification','')
+                ))
+            else:
+                quizzes.append(Quiz(question=str(q), type='generated', options=[], answer='', justification=''))
 
         sections.append(Section(
             id=sec["id"],
@@ -50,7 +62,7 @@ def main():
     os.makedirs("outputs", exist_ok=True)
     out_path = os.path.join("outputs", os.path.basename(pdf_path) + ".json")
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write(doc.json(indent=2, ensure_ascii=False))
+        json.dump(doc.model_dump(), f, ensure_ascii=False, indent=2)
 
     print(f"Documento processado salvo em: {out_path}")
 

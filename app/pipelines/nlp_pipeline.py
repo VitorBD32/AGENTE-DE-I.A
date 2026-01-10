@@ -26,9 +26,31 @@ def summarize_section(section_text: str) -> str:
     prompt = f"Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\n{section_text}"
     return _model_manager.generate(prompt, max_tokens=150)
 
+from app.utils.llm_parsing import extract_first_json_object
+
 def generate_questions(section_text: str) -> str:
     prompt = f"Gere 7 questões: 4 múltipla escolha (4 alternativas, resposta correta) e 3 dissertativas. Indique resposta e justificativa. Texto:\n\n{section_text}"
     return _model_manager.generate(prompt, max_tokens=400)
+
+def generate_structured_questions(section_text: str):
+    """Ask the LLM to produce structured JSON with questions and parse it into Python objects.
+    Expected schema:
+    { "questions": [ {"question": str, "type": "multiple_choice"|"essay", "options": [...], "answer": str, "justification": str}, ... ] }
+    Returns a list of dicts (questions) or fallback [{'raw_text': ...}]
+    """
+    prompt = (
+        "Formate a resposta como JSON com um campo 'questions' que é uma lista de objetos. "
+        "Cada objeto deve ter: question (string), type ('multiple_choice' ou 'essay'), options (lista de strings), answer (string), justification (string). "
+        "Retorne apenas JSON. Texto:\n\n" + section_text
+    )
+    raw = _model_manager.generate(prompt, max_tokens=500)
+    parsed = extract_first_json_object(raw)
+    if isinstance(parsed, dict) and 'questions' in parsed:
+        qs = parsed.get('questions') or []
+        return qs
+    # fallback: return raw text wrapped
+    return [{'raw_text': raw}]
+
 
 def generate_cards(concepts: List[str]) -> List[dict]:
     cards = []

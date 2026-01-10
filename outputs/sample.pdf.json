@@ -1,0 +1,45 @@
+{
+  "document_id": "doc_001",
+  "title": "sample.pdf",
+  "metadata": {
+    "source": "tests/fixtures/sample.pdf"
+  },
+  "sections": [
+    {
+      "id": "sec_0",
+      "title": "Seção sec_0",
+      "page_range": "1-10",
+      "summary": "Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\nIntrodução\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, classificação.\nSegunda seção\nMais texto com detalhes sobre treinamento e avaliação.\nEn fábregação de éguiras dos ou comando un ou sejor ou seução.\nSeção.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos.\nErecemos",
+      "concepts": [
+        "introdução",
+        "este",
+        "teste",
+        "contém",
+        "conceitos"
+      ],
+      "mobile_cards": [
+        {
+          "title": "introdução",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: introdução que empejos de la vista de la comunicación de de la segunda e segunda e tarde.\n\n\nIn the next part of this post, I will focus on the important topics that were raised at the University of New Mexico.\nIn the"
+        },
+        {
+          "title": "este",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: este está nada años de la vida señor años unaños de la vida.\n\n\n\n\nThe problem is that the only way to get the right to the card is with a card that is in the hand. This is something that is"
+        },
+        {
+          "title": "teste",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: teste de dítulo e una su conguy, si lúpido cada e una su compilado e una su una su su a lúpido cada."
+        }
+      ],
+      "quizzes": [
+        {
+          "question": "Gere 7 questões: 4 múltipla escolha (4 alternativas, resposta correta) e 3 dissertativas. Indique resposta e justificativa. Texto:\n\nIntrodução\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, classificação.\nSegunda seção\nMais texto com detalhes sobre treinamento e avaliação. Informada, com não da rígio una trápico.\nEnrada que que que se vista.\nMais texto de vista.\nVista périda.\nUna não de vista.\nAños texto de vista.\nUna años texto de vista.\nTener, años texto de vista.\nEvím adorá o uma.\nEvím adorá o uma.\nEvím adorá o uma.\nEvím adorá o uma.\nEvím adorá o uma.\nVista périda.\nEnrada que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que que",
+          "type": "generated",
+          "options": [],
+          "answer": "",
+          "justification": ""
+        }
+      ]
+    }
+  ]
+}
