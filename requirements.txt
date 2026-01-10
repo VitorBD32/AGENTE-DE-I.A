@@ -1,0 +1,12 @@
+pdfplumber
+pymupdf
+pytesseract
+pillow
+sentence-transformers
+transformers[torch]==4.*
+faiss-cpu
+fastapi
+uvicorn
+pydantic
+huggingface_hub
+pytest
