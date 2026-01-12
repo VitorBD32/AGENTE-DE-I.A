@@ -2,36 +2,46 @@ import sys
 import os
 import json
 from app.pipelines.pdf_ingest import extract_text_from_pdf
-from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions
+from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
+from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks
 from app.models.schema import Document, Section, MobileCard, Quiz
 
 
 def main():
     if len(sys.argv) < 3 or sys.argv[1] != "ingest":
-        print("Uso: python -m app.main ingest <pdf_path>")
+        print("Uso: python -m app.main ingest <pdf_path> [--structured]")
         return
-    
+
     pdf_path = sys.argv[2]
-    text = extract_text_from_pdf(pdf_path)
-    sections_data = segment_text(text)
-    
+    structured = "--structured" in sys.argv
+
     sections = []
+
+    if structured:
+        # use layout-aware ingestion
+        doc_blocks = ingest_pdf_structured(pdf_path, extract_images=False)
+        pages = doc_blocks.get('pages', [])
+        sections_data = segment_text_from_blocks(pages)
+    else:
+        text = extract_text_from_pdf(pdf_path)
+        sections_data = segment_text(text)
+
     for sec in sections_data:
-        summary = summarize_section(sec["content"])
-        concepts = extract_concepts(sec["content"])
+        content = sec.get('content') if isinstance(sec, dict) else sec.get('content')
+        summary = summarize_section(content)
+        concepts = extract_concepts(content)
         # Crie cards a partir dos conceitos
         raw_cards = generate_cards(concepts)
         mobile_cards = []
         for rc in raw_cards:
             title = rc.get("concept")
-            content = rc.get("card")
-            mobile_cards.append(MobileCard(title=title, content=content))
-        # Gere questões (guardamos o texto bruto em um Quiz placeholder)
-        q_list = generate_structured_questions(sec["content"])
+            content_card = rc.get("card")
+            mobile_cards.append(MobileCard(title=title, content=content_card))
+        # Gere questões
+        q_list = generate_structured_questions(content)
         quizzes = []
         for q in q_list:
             if isinstance(q, dict) and 'question' in q:
-                # map keys to Quiz model
                 quizzes.append(Quiz(
                     question=q.get('question',''),
                     type=q.get('type','generated'),
@@ -42,10 +52,14 @@ def main():
             else:
                 quizzes.append(Quiz(question=str(q), type='generated', options=[], answer='', justification=''))
 
+        page_range = sec.get('page_range') if isinstance(sec, dict) else ""
+        if isinstance(page_range, list):
+            page_range = f"{page_range[0]}-{page_range[-1]}"
+
         sections.append(Section(
-            id=sec["id"],
-            title=f"Seção {sec['id']}",
-            page_range="1-10",  # Placeholder
+            id=sec.get('id', 'sec'),
+            title=sec.get('title', f"Seção {sec.get('id','')}") if isinstance(sec, dict) else sec.get('id', ''),
+            page_range=page_range or "",
             summary=summary,
             concepts=concepts,
             mobile_cards=mobile_cards,

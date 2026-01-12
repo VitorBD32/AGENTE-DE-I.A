@@ -1,0 +1,14 @@
+Fase 1 — Ingestão de documentos (PDF -> texto estruturado) Objetivo: transformar PDF bruto em texto com preservação de estrutura (títulos, parágrafos, imagens, tabelas, figuras).
+
+Passos:
+
+Escolha ferramentas:
+Extração nativa: pdfplumber (para texto e layout).
+OCR para imagens: Tesseract (pytesseract) (nesse caso será optativo , pois omeu agente de i.a não focará ainda com imagens apenas texto como demonstrado nomodelo instrucional  e conceitual)
+Modelos de layout/visão+OCR: LayoutLMv3, Donut/TrOCR para documentos complexos.
+Pipeline:
+Detectar páginas, boxes (headings, paragraphs, captions) — usar heurística + modelos de layout (pdfplumber + heurísticas de fonte/tamanho).
+Extrair imagens incorporadas e legendas (essa parte será opcional).
+Para scans: aplicar OCR e pós-processar linhas.
+Saída inicial: blocos com metadados (página, coordenadas, fonte, tamanho).
+Normalização: limpar artefatos, remover headers/footers repetidos.

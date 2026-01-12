@@ -14,3 +14,16 @@ def test_ingest_non_pdf():
 def test_health():
     # Sanity: get root (not implemented) - test client works
     assert client is not None
+
+
+def test_ingest_structured_pdf():
+    with open('tests/fixtures/layout_sample.pdf', 'rb') as f:
+        files = {'file': ('layout_sample.pdf', f, 'application/pdf')}
+        resp = client.post('/ingest?structured=true', files=files)
+    assert resp.status_code == 200
+    data = resp.json()
+    # Expect sections and metadata
+    assert 'sections' in data
+    assert len(data['sections']) > 0
+    # When structured=True, page blocks detection should have run upstream
+    assert any('page' in k or 'document_id' in data for k in data)

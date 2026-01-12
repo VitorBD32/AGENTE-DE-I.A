@@ -8,9 +8,35 @@ from collections import Counter
 _embed_model = SentenceTransformer('all-MiniLM-L6-v2')
 _model_manager = ModelManager(gguf_path='models/mistral-7b-instruct-v0.1.Q4_0.gguf' if os.path.exists('models/mistral-7b-instruct-v0.1.Q4_0.gguf') else None, hf_model='distilgpt2')
 
+def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
+    """Segment blocks (from ingest_pdf_structured) into logical sections using heading heuristics.
+
+    Input: pages_blocks = list of pages {'page_number', 'blocks': [ ... ]}
+    Output: list of sections: {id, title, content, page_range}
+    """
+    sections = []
+    sec_id = 0
+    for p in pages_blocks:
+        for b in p.get('blocks', []):
+            if not b.get('text'):
+                continue
+            if b.get('type') == 'heading':
+                sec_id += 1
+                sections.append({'id': f'sec_{sec_id}', 'title': b.get('text'), 'content': '', 'page_range': [p.get('page_number'), p.get('page_number')]})
+            else:
+                if sections:
+                    # append to last section
+                    sections[-1]['content'] += '\n' + b.get('text')
+                else:
+                    # if no heading yet, create intro section
+                    sec_id += 1
+                    sections.append({'id': f'sec_{sec_id}', 'title': 'Introduction', 'content': b.get('text'), 'page_range': [p.get('page_number'), p.get('page_number')]})
+    return sections
+
+
 def segment_text(text: str) -> List[dict]:
-    # Dividir por dois ou mais quebras de linha ou por títulos em maiúsculas
-    sections = re.split(r'\n{2,}', text)
+    """Backward-compatible API: segment plain text into sections (previous behavior)."""
+    sections = text.split('\n\n')
     cleaned = [s.strip() for s in sections if s.strip()]
     return [{"id": f"sec_{i}", "content": sec} for i, sec in enumerate(cleaned)]
 
