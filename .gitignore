@@ -12,3 +12,8 @@ venv.bak/
 .vscode/settings.json
 models/
 *.log
+.vs/
+.vscode/
+outputs/
+tests/fixtures/
+*.gguf

@@ -33,3 +33,14 @@ python -m app.main ingest path\to\document.pdf
 uvicorn app.api:app --reload --port 8000
 # POST /ingest com um arquivo PDF multipart/form-data
 ```
+
+## VS Code Tasks & Debugging
+
+- Para instalar dependências via task: **Terminal → Run Task → Install dependencies**
+- Para rodar testes: **Terminal → Run Task → Run tests**
+- Para iniciar a API via task: **Terminal → Run Task → Run API**
+- Para tentar compilar `llama-cpp-python` no Windows use a task **Install llama-cpp-python (dev)** (poderá requerer Developer Command Prompt e privilégios de admin).
+
+## CI
+
+A workflow de CI (`.github/workflows/ci.yml`) agora roda em Ubuntu e Windows com cache de pip. No runner Ubuntu tentamos construir `llama-cpp-python` (instalando dependências do sistema); em Windows tentamos também, mas o job não falhará se o build não for possível. Se preferir builds reproduzíveis, considere usar uma imagem Docker com toolchain ou executar a compilação em um runner Linux/WSL.
