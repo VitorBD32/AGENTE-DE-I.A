@@ -11,3 +11,4 @@ pydantic
 huggingface_hub
 pytest
 python-multipart
+httpx
