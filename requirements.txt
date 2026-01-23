@@ -12,3 +12,8 @@ huggingface_hub
 pytest
 python-multipart
 httpx
+detect-secrets
+bandit
+pip-audit
+pre-commit
+httpx
