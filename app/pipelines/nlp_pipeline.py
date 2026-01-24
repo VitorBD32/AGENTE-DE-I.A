@@ -41,12 +41,52 @@ def segment_text(text: str) -> List[dict]:
     return [{"id": f"sec_{i}", "content": sec} for i, sec in enumerate(cleaned)]
 
 def extract_concepts(section_text: str, top_k: int = 5) -> List[str]:
-    # Heurística simples: contagem de palavras sem stopwords
-    stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre"])
-    words = re.findall(r'\w+', section_text.lower())
-    words = [w for w in words if len(w) > 3 and w not in stopwords]
-    counts = Counter(words)
-    return [w for w,_ in counts.most_common(top_k)]
+    # Embedding-based concept extraction (uses _embed_model). Approach:
+    # 1) split text into sentences; 2) embed sentences; 3) compute centroid; 4) pick top sentences
+    # 5) count candidate words in those top sentences and return most common ones.
+    try:
+        # split into sentences (simple split by punctuation)
+        sents = [s.strip() for s in re.split(r'[\n\.!?;:\t]+', section_text) if s.strip()]
+        if not sents:
+            return []
+
+        # for long texts, limit number of sentences to encode for performance
+        max_sents = 300
+        if len(sents) > max_sents:
+            sents = sents[:max_sents]
+
+        # compute embeddings
+        emb = _embed_model.encode(sents, convert_to_numpy=True)
+
+        # centroid and cosine similarity
+        import numpy as np
+        centroid = np.mean(emb, axis=0)
+        # normalize
+        def cos_sim(a, b):
+            an = a / (np.linalg.norm(a) + 1e-12)
+            bn = b / (np.linalg.norm(b) + 1e-12)
+            return float(np.dot(an, bn))
+
+        scores = [cos_sim(e, centroid) for e in emb]
+        # pick top sentences (twice the desired keywords to have more context)
+        top_n = min(len(sents), max(3, top_k * 2))
+        ranked_idx = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_n]
+        top_text = "\n".join([sents[i] for i in ranked_idx])
+
+        # extract candidate words/phrases via regex and frequency (no heavy deps)
+        stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre"])
+        tokens = re.findall(r"\w+", top_text.lower())
+        tokens = [t for t in tokens if len(t) > 3 and t not in stopwords and not t.isnumeric()]
+        counts = Counter(tokens)
+        concepts = [w for w,_ in counts.most_common(top_k)]
+        return concepts
+    except Exception:
+        # fallback to simple heuristic
+        stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre"])
+        words = re.findall(r'\w+', section_text.lower())
+        words = [w for w in words if len(w) > 3 and w not in stopwords and not w.isnumeric()]
+        counts = Counter(words)
+        return [w for w,_ in counts.most_common(top_k)]
 
 def summarize_section(section_text: str) -> str:
     prompt = f"Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\n{section_text}"
@@ -64,18 +104,49 @@ def generate_structured_questions(section_text: str):
     { "questions": [ {"question": str, "type": "multiple_choice"|"essay", "options": [...], "answer": str, "justification": str}, ... ] }
     Returns a list of dicts (questions) or fallback [{'raw_text': ...}]
     """
-    prompt = (
+    base_instruction = (
         "Formate a resposta como JSON com um campo 'questions' que é uma lista de objetos. "
         "Cada objeto deve ter: question (string), type ('multiple_choice' ou 'essay'), options (lista de strings), answer (string), justification (string). "
-        "Retorne apenas JSON. Texto:\n\n" + section_text
     )
-    raw = _model_manager.generate(prompt, max_tokens=500)
-    parsed = extract_first_json_object(raw)
-    if isinstance(parsed, dict) and 'questions' in parsed:
-        qs = parsed.get('questions') or []
-        return qs
-    # fallback: return raw text wrapped
-    return [{'raw_text': raw}]
+
+    # Try a couple of times with slightly different prompts (few-shot) to encourage valid JSON
+    attempts = [
+        base_instruction + " Retorne apenas JSON. Texto:\n\n" + section_text,
+        base_instruction + " Retorne apenas JSON e exemplo de saída: {\"questions\": [{\"question\": \"Pergunta\", \"type\": \"multiple_choice\", \"options\": [\"A\",\"B\"], \"answer\": \"A\", \"justification\": \"\"}]}\n\nTexto:\n\n" + section_text,
+    ]
+
+    for p in attempts:
+        raw = _model_manager.generate(p, max_tokens=500)
+        parsed = extract_first_json_object(raw)
+        if isinstance(parsed, dict) and 'questions' in parsed:
+            qs = parsed.get('questions') or []
+            return qs
+
+    # If we reach here, LLM did not produce valid JSON. Build a conservative fallback.
+    concepts = extract_concepts(section_text, top_k=3)
+    qs = []
+    for c in concepts:
+        # try to generate a short definition for the correct answer (best-effort)
+        try:
+            correct = _model_manager.generate(f"Defina em 20 palavras: {c}", max_tokens=60)
+            correct = correct.strip()
+        except Exception:
+            correct = f"Definição de {c}"
+
+        options = [correct, "Opção incorreta relacionada", "Opção incorreta 2", "Nenhuma das anteriores"]
+        qs.append({
+            "question": f"O que significa '{c}'?",
+            "type": "multiple_choice",
+            "options": options,
+            "answer": correct,
+            "justification": "Resposta gerada automaticamente"
+        })
+
+    if not qs:
+        # final fallback: return raw text as single item
+        return [{"raw_text": section_text[:400]}]
+
+    return qs
 
 
 def generate_cards(concepts: List[str]) -> List[dict]:

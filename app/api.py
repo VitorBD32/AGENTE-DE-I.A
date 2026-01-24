@@ -1,5 +1,5 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 import tempfile
 import os
 from app.pipelines.pdf_ingest import extract_text_from_pdf
@@ -8,6 +8,11 @@ from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize
 from app.models.schema import Document, Section, MobileCard, Quiz
 
 app = FastAPI(title="Agente IA - API")
+
+
+@app.get("/")
+def root():
+    return RedirectResponse(url="/docs")
 
 @app.post("/ingest")
 async def ingest_pdf(file: UploadFile = File(...), structured: bool = False):
