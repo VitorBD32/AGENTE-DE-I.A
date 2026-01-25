@@ -4,7 +4,7 @@ import tempfile
 import os
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
-from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks
+from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks, postprocess_text, extract_dates
 from app.models.schema import Document, Section, MobileCard, Quiz
 
 app = FastAPI(title="Agente IA - API")
@@ -35,37 +35,68 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False):
     sections = []
     for sec in sections_data:
         content = sec.get('content') if isinstance(sec, dict) else sec.get('content')
+        processed_content = postprocess_text(content)
         summary = summarize_section(content)
         concepts = extract_concepts(content)
+        concepts_list = [Concept(id=f"concept_{i}", name=c) for i, c in enumerate(concepts)]
         raw_cards = generate_cards(concepts)
-        mobile_cards = [MobileCard(title=rc.get('concept'), content=rc.get('card')) for rc in raw_cards]
+        mobile_cards = []
+        for rc in raw_cards:
+            title = rc.get('concept', 'Conceito').strip()
+            content = rc.get('card', 'Conteúdo do card').strip()
+            if not title:
+                title = 'Conceito'
+            if not content or content == '...':
+                content = f'Card sobre o conceito: {title}'
+            mobile_cards.append(MobileCard(title=title, content=content))
         q_list = generate_structured_questions(content)
         quizzes = []
         for q in q_list:
             if isinstance(q, dict) and 'question' in q:
+                question = q.get('question', '').strip()
+                if not question:
+                    question = 'Questão baseada no conteúdo do texto'
+                correct_answer = q.get('answer', '').strip()
+                if not correct_answer:
+                    correct_answer = 'Resposta baseada no conteúdo do texto'
                 quizzes.append(Quiz(
-                    question=q.get('question',''),
+                    question=question,
                     type=q.get('type','generated'),
                     options=q.get('options',[]),
-                    answer=q.get('answer',''),
+                    correct_answer=correct_answer,
                     justification=q.get('justification','')
                 ))
             else:
-                quizzes.append(Quiz(question=str(q), type='generated', options=[], answer='', justification=''))
+                quizzes.append(Quiz(
+                    question=str(q) if str(q).strip() else 'Questão baseada no conteúdo do texto', 
+                    type='generated', 
+                    options=[], 
+                    correct_answer='Resposta baseada no conteúdo do texto', 
+                    justification=''
+                ))
 
         page_range = sec.get('page_range') if isinstance(sec, dict) else ""
         if isinstance(page_range, list):
             page_range = f"{page_range[0]}-{page_range[-1]}"
+
+        dates = extract_dates(content)
 
         sections.append(Section(
             id=sec.get('id', 'sec'),
             title=sec.get('title', f"Seção {sec.get('id','')}") if isinstance(sec, dict) else sec.get('id', ''),
             page_range=page_range or "",
             summary=summary,
-            concepts=concepts,
+            concepts=concepts_list,
             mobile_cards=mobile_cards,
-            quizzes=quizzes
+            quizzes=quizzes,
+            dates=dates,
+            processed_content=processed_content
         ))
 
-    doc = Document(document_id="doc_api", title=file.filename, metadata={}, sections=sections)
+    doc = Document(
+        document_id=f"doc_{hash(file.filename) if file.filename else 'unknown'}", 
+        title=file.filename or "Documento sem nome", 
+        metadata={"source": "api_upload"}, 
+        sections=sections
+    )
     return JSONResponse(content=doc.dict())

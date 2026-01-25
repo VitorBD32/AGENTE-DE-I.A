@@ -1,7 +1,7 @@
 from huggingface_hub import list_repo_files, hf_hub_download
 import sys, os
 
-repo_id = sys.argv[1] if len(sys.argv) > 1 else "TheBloke/phi-2-7b-GGUF"
+repo_id = sys.argv[1] if len(sys.argv) > 1 else "TheBloke/Mistral-7B-Instruct-v0.1-GGUF"
 out_dir = sys.argv[2] if len(sys.argv) > 2 else "app/models"
 os.makedirs(out_dir, exist_ok=True)
 

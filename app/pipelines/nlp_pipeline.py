@@ -1,12 +1,15 @@
 from typing import List
 import re
 import os
+import hashlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # lazy-loaded embedding/model manager to avoid heavy imports at module import time
 _embed_model = None
 _model_manager = None
+# simple in-memory cache for LLM responses (key: hash of prompt)
+_llm_cache = {}
 
 def get_embed_model():
     global _embed_model
@@ -29,6 +32,12 @@ def get_model_manager():
         _model_manager = ModelManager(gguf_path=gguf_path, hf_model='distilgpt2')
     return _model_manager
 
+def truncate_text(text: str, max_chars: int = 1000) -> str:
+    """Truncate text to max_chars to avoid model context limits (distilgpt2 ~1024 tokens)."""
+    if len(text) <= max_chars:
+        return text
+    return text[:max_chars].rsplit(' ', 1)[0] + '...'  # cut at word boundary
+
 def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
     """Segment blocks (from ingest_pdf_structured) into logical sections using heading heuristics.
 
@@ -37,22 +46,97 @@ def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
     """
     sections = []
     sec_id = 0
+    current_content = []
+    current_title = None
+    start_page = None
+
     for p in pages_blocks:
+        page_num = p.get('page_number')
         for b in p.get('blocks', []):
-            if not b.get('text'):
+            text = b.get('text', '').strip()
+            if not text:
                 continue
-            if b.get('type') == 'heading':
-                sec_id += 1
-                sections.append({'id': f'sec_{sec_id}', 'title': b.get('text'), 'content': '', 'page_range': [p.get('page_number'), p.get('page_number')]})
-            else:
-                if sections:
-                    # append to last section
-                    sections[-1]['content'] += '\n' + b.get('text')
-                else:
-                    # if no heading yet, create intro section
+
+            # Enhanced heading detection: type == 'heading' OR heuristics
+            is_heading = (b.get('type') == 'heading' or
+                         detect_heading_heuristic(text, b.get('fontsize', 0)))
+
+            if is_heading:
+                # Save previous section if exists
+                if current_title and current_content:
+                    sections.append({
+                        'id': f'sec_{sec_id}',
+                        'title': current_title,
+                        'content': '\n'.join(current_content),
+                        'page_range': [start_page, page_num]
+                    })
                     sec_id += 1
-                    sections.append({'id': f'sec_{sec_id}', 'title': 'Introduction', 'content': b.get('text'), 'page_range': [p.get('page_number'), p.get('page_number')]})
+
+                # Start new section
+                current_title = text
+                current_content = []
+                start_page = page_num
+            else:
+                # Add to current section content
+                current_content.append(text)
+
+    # Add final section
+    if current_title and current_content:
+        sections.append({
+            'id': f'sec_{sec_id}',
+            'title': current_title,
+            'content': '\n'.join(current_content),
+            'page_range': [start_page, page_num]
+        })
+
+    # If no sections found, create one big section
+    if not sections:
+        all_content = []
+        for p in pages_blocks:
+            for b in p.get('blocks', []):
+                text = b.get('text', '').strip()
+                if text:
+                    all_content.append(text)
+        sections = [{
+            'id': 'sec_1',
+            'title': 'Conteúdo Principal',
+            'content': '\n'.join(all_content),
+            'page_range': [pages_blocks[0]['page_number'] if pages_blocks else 1,
+                          pages_blocks[-1]['page_number'] if pages_blocks else 1]
+        }]
+
     return sections
+
+
+def detect_heading_heuristic(text: str, fontsize: float) -> bool:
+    """Heuristic to detect headings based on text patterns and font size."""
+    text = text.strip()
+
+    # Font size heuristic (assuming normal text is ~10-12pt, headings larger)
+    if fontsize and fontsize >= 14:
+        return True
+
+    # Text pattern heuristics
+    if len(text) < 100:  # Short text likely heading
+        # Check for uppercase words, numbers at start, etc.
+        words = text.split()
+        if len(words) <= 10:
+            # All caps or starts with number
+            if text.isupper() or (words and words[0].isdigit()):
+                return True
+            # Title case (first letters capitalized)
+            if all(w[0].isupper() for w in words if w):
+                return True
+
+    # Common heading patterns
+    if re.match(r'^\d+\.?\s+', text):  # "1. ", "2. ", etc.
+        return True
+    if re.match(r'^Capítulo\s+\d+', text, re.IGNORECASE):
+        return True
+    if re.match(r'^Seção\s+\d+', text, re.IGNORECASE):
+        return True
+
+    return False
 
 
 def segment_text(text: str) -> List[dict]:
@@ -61,131 +145,312 @@ def segment_text(text: str) -> List[dict]:
     cleaned = [s.strip() for s in sections if s.strip()]
     return [{"id": f"sec_{i}", "content": sec} for i, sec in enumerate(cleaned)]
 
-def extract_concepts(section_text: str, top_k: int = 5) -> List[str]:
-    # Embedding-based concept extraction (uses _embed_model). Approach:
-    # 1) split text into sentences; 2) embed sentences; 3) compute centroid; 4) pick top sentences
-    # 5) count candidate words in those top sentences and return most common ones.
+def extract_concepts_fast(section_text: str, top_k: int = 5) -> List[str]:
+    """Fast concept extraction using only regex and frequency (no embeddings)."""
+    stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre","mais","como","que","uma","isso","esse","essa"])
+    words = re.findall(r'\w+', section_text.lower())
+    words = [w for w in words if len(w) > 4 and w not in stopwords and not w.isnumeric()]
+    counts = Counter(words)
+    return [w for w,_ in counts.most_common(top_k)]
+
+def extract_concepts(section_text: str, top_k: int = 5, fast: bool = False) -> List[str]:
+    """Enhanced concept extraction using embeddings and clustering for better relevance.
+
+    Approach:
+    1. Split text into sentences
+    2. Embed sentences
+    3. Cluster embeddings to find representative sentences
+    4. Extract key terms from representative sentences
+    5. Rank by TF-IDF and semantic centrality
+    """
+    if fast:
+        return extract_concepts_fast(section_text, top_k)
+
     try:
-        # split into sentences (simple split by punctuation)
-        sents = [s.strip() for s in re.split(r'[\n\.!?;:\t]+', section_text) if s.strip()]
-        if not sents:
-            return []
+        # Truncate for performance
+        truncated_text = truncate_text(section_text, max_chars=2000)
 
-        # for long texts, limit number of sentences to encode for performance
-        max_sents = 300
-        if len(sents) > max_sents:
-            sents = sents[:max_sents]
+        # Split into sentences (improved regex)
+        sentences = re.split(r'(?<=[.!?])\s+', truncated_text)
+        sentences = [s.strip() for s in sentences if len(s.strip()) > 10]
 
-        # compute embeddings in batches to avoid memory spikes
-        batch_size = 64
-        import numpy as _np
+        if len(sentences) < 3:
+            return extract_concepts_fast(section_text, top_k)
+
+        # Limit sentences for performance
+        max_sentences = min(100, len(sentences))
+        sentences = sentences[:max_sentences]
+
+        # Get embeddings
         embed_model = get_embed_model()
-        emb_parts = []
-        for i in range(0, len(sents), batch_size):
-            chunk = sents[i:i+batch_size]
-            part = embed_model.encode(chunk, convert_to_numpy=True, batch_size=batch_size)
-            emb_parts.append(part)
-        emb = _np.vstack(emb_parts)
+        embeddings = embed_model.encode(sentences, convert_to_numpy=True, batch_size=32)
 
-        # centroid and cosine similarity
+        # Simple clustering: find centroid and select closest sentences
         import numpy as np
-        centroid = np.mean(emb, axis=0)
-        # normalize
+        centroid = np.mean(embeddings, axis=0)
+
+        # Cosine similarity to centroid
         def cos_sim(a, b):
-            an = a / (np.linalg.norm(a) + 1e-12)
-            bn = b / (np.linalg.norm(b) + 1e-12)
-            return float(np.dot(an, bn))
+            a_norm = a / (np.linalg.norm(a) + 1e-12)
+            b_norm = b / (np.linalg.norm(b) + 1e-12)
+            return np.dot(a_norm, b_norm)
 
-        scores = [cos_sim(e, centroid) for e in emb]
-        # pick top sentences (twice the desired keywords to have more context)
-        top_n = min(len(sents), max(3, top_k * 2))
-        ranked_idx = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_n]
-        top_text = "\n".join([sents[i] for i in ranked_idx])
+        similarities = [cos_sim(emb, centroid) for emb in embeddings]
 
-        # extract candidate words/phrases via regex and frequency (no heavy deps)
-        stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre"])
-        tokens = re.findall(r"\w+", top_text.lower())
-        tokens = [t for t in tokens if len(t) > 3 and t not in stopwords and not t.isnumeric()]
-        counts = Counter(tokens)
-        concepts = [w for w,_ in counts.most_common(top_k)]
-        return concepts
-    except Exception:
-        # fallback to simple heuristic
-        stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre"])
-        words = re.findall(r'\w+', section_text.lower())
-        words = [w for w in words if len(w) > 3 and w not in stopwords and not w.isnumeric()]
-        counts = Counter(words)
-        return [w for w,_ in counts.most_common(top_k)]
+        # Select top sentences (more than needed for diversity)
+        num_select = min(len(sentences), max(5, top_k * 2))
+        top_indices = np.argsort(similarities)[-num_select:][::-1]
+        representative_sentences = [sentences[i] for i in top_indices]
+
+        # Extract candidate terms from representative sentences
+        candidate_terms = []
+        for sent in representative_sentences:
+            # Extract noun phrases and important words
+            words = re.findall(r'\b\w+\b', sent.lower())
+            # Filter: remove stopwords, short words, numbers
+            stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre","mais","como","que","uma","isso","esse","essa","este","esta","estes","estas","ser","ter","ir","ver","dar","saber","querer","lhe","te","me","se","lhe","nos","lhes","vos"])
+            filtered = [w for w in words if len(w) > 3 and w not in stopwords and not w.isdigit() and not re.match(r'^\d', w)]
+            candidate_terms.extend(filtered)
+
+        # Count frequencies
+        term_counts = Counter(candidate_terms)
+
+        # Score terms by frequency and semantic centrality
+        scored_terms = []
+        for term, count in term_counts.items():
+            # Simple semantic score: how often it appears in representative sentences
+            semantic_score = count / len(representative_sentences)
+            final_score = count * semantic_score
+            scored_terms.append((term, final_score))
+
+        # Sort by score and return top_k
+        scored_terms.sort(key=lambda x: x[1], reverse=True)
+        concepts = [term for term, _ in scored_terms[:top_k]]
+
+        return concepts if concepts else extract_concepts_fast(section_text, top_k)
+
+    except Exception as e:
+        print(f"Concept extraction error: {e}")
+        return extract_concepts_fast(section_text, top_k)
 
 def summarize_section(section_text: str) -> str:
-    prompt = f"Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\n{section_text}"
-    mm = get_model_manager()
-    return mm.generate(prompt, max_tokens=150)
+    """Enhanced summarization with better structured output and validation."""
+    truncated_text = truncate_text(section_text, max_chars=800)  # increased for better context
+
+    prompt = (
+        "Resuma o texto em português de forma clara e objetiva. Retorne APENAS JSON válido com esta estrutura exata:\n"
+        '{"resumo_principal": "frase única com até 50 palavras", '
+        '"pontos_chave": ["ponto1", "ponto2", "ponto3"], '
+        '"conceitos_principais": ["conceito1", "conceito2"]}\n\n'
+        "Exemplo de saída:\n"
+        '{"resumo_principal": "A computação em nuvem permite acesso remoto a recursos computacionais.", '
+        '"pontos_chave": ["Redução de custos", "Escalabilidade automática", "Acesso global"], '
+        '"conceitos_principais": ["IaaS", "PaaS", "SaaS"]}\n\n'
+        f"Texto para resumir:\n{truncated_text}"
+    )
+
+    prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
+    if prompt_hash in _llm_cache:
+        raw = _llm_cache[prompt_hash]
+    else:
+        mm = get_model_manager()
+        raw = mm.generate(prompt, max_tokens=200)
+        _llm_cache[prompt_hash] = raw
+
+    parsed = extract_first_json_object(raw)
+    if isinstance(parsed, dict) and 'resumo_principal' in parsed:
+        resumo = parsed.get('resumo_principal', 'Resumo não disponível')
+        pontos = parsed.get('pontos_chave', [])
+        conceitos = parsed.get('conceitos_principais', [])
+
+        # Format output
+        output = f"**Resumo:** {resumo}\n\n"
+        if pontos:
+            output += "**Pontos-chave:**\n" + "\n".join(f"- {p}" for p in pontos[:4]) + "\n\n"
+        if conceitos:
+            output += "**Conceitos principais:** " + ", ".join(conceitos[:3])
+
+        return output.strip()
+
+    # Fallback: simple extractive summary
+    sentences = re.split(r'(?<=[.!?])\s+', truncated_text)
+    if sentences:
+        # Return first and last sentences as simple summary
+        first = sentences[0].strip()
+        last = sentences[-1].strip() if len(sentences) > 1 else ""
+        return f"**Resumo:** {first} {' '.join(last.split()[:20]) if last else ''}"
+
+    return f"**Resumo:** {truncated_text[:150]}..."
 
 from app.utils.llm_parsing import extract_first_json_object
+
+def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
+    """Process entire section in one LLM call for speed.
+    Returns: {summary, concepts, questions, cards}
+    """
+    truncated_text = truncate_text(section_text, max_chars=600 if fast_mode else 500)
+    
+    # Grouped prompt for all outputs at once
+    prompt = (
+        "Analise o texto em português e retorne JSON com estrutura:\n"
+        '{"summary": "resumo em 30 palavras", "concepts": ["conceito1","conceito2","conceito3"], '
+        '"questions": [{"q":"pergunta","a":"resposta"}], "cards": [{"title":"título","body":"conteúdo"}]}\n\n'
+        f"Texto:\n{truncated_text}"
+    )
+    
+    prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
+    if prompt_hash in _llm_cache:
+        raw = _llm_cache[prompt_hash]
+    else:
+        mm = get_model_manager()
+        raw = mm.generate(prompt, max_tokens=300 if fast_mode else 250)
+        _llm_cache[prompt_hash] = raw
+    
+    parsed = extract_first_json_object(raw)
+    if isinstance(parsed, dict) and 'summary' in parsed:
+        return {
+            'summary': parsed.get('summary', truncated_text[:80] + '...'),
+            'concepts': parsed.get('concepts', [])[:5],
+            'questions': parsed.get('questions', [])[:3],
+            'cards': parsed.get('cards', [])[:3]
+        }
+    
+    # Fallback: extract concepts fast
+    concepts = extract_concepts_fast(section_text, 3)
+    return {
+        'summary': f"Resumo: {truncated_text[:80]}...",
+        'concepts': concepts,
+        'questions': [],
+        'cards': []
+    }
 
 def generate_questions(section_text: str) -> str:
     prompt = f"Gere 7 questões: 4 múltipla escolha (4 alternativas, resposta correta) e 3 dissertativas. Indique resposta e justificativa. Texto:\n\n{section_text}"
     mm = get_model_manager()
     return mm.generate(prompt, max_tokens=400)
 
-def generate_structured_questions(section_text: str):
-    """Ask the LLM to produce structured JSON with questions and parse it into Python objects.
-    Expected schema:
-    { "questions": [ {"question": str, "type": "multiple_choice"|"essay", "options": [...], "answer": str, "justification": str}, ... ] }
-    Returns a list of dicts (questions) or fallback [{'raw_text': ...}]
+def generate_structured_questions(section_text: str) -> List[dict]:
+    """Generate high-quality structured questions with better validation and variety.
+
+    Returns questions with proper validation and fallback generation.
     """
-    base_instruction = (
-        "Formate a resposta como JSON com um campo 'questions' que é uma lista de objetos. "
-        "Cada objeto deve ter: question (string), type ('multiple_choice' ou 'essay'), options (lista de strings), answer (string), justification (string). "
+    truncated_text = truncate_text(section_text, max_chars=800)
+
+    # Extract key concepts first for better question targeting
+    concepts = extract_concepts(section_text, top_k=4, fast=True)
+
+    prompt = (
+        "Gere perguntas de avaliação em português baseadas no texto fornecido. "
+        "Retorne APENAS JSON válido com esta estrutura exata:\n"
+        '{"questions": [\n'
+        '  {"question": "pergunta completa", "type": "multiple_choice", "options": ["A) alternativa correta", "B) alternativa incorreta", "C) alternativa incorreta", "D) alternativa incorreta"], "correct_answer": "A", "justification": "explicação curta"},\n'
+        '  {"question": "pergunta dissertativa", "type": "essay", "correct_answer": "resposta modelo concisa", "justification": "critérios de avaliação"}\n'
+        ']}\n\n'
+        "Requisitos:\n"
+        "- 4 perguntas de múltipla escolha (4 alternativas cada, uma correta)\n"
+        "- 2 perguntas dissertativas\n"
+        "- Foque nos conceitos principais do texto\n"
+        "- Justificativas curtas mas informativas\n"
+        "- Dificuldade progressiva (fácil a difícil)\n\n"
+        f"Conceitos principais: {', '.join(concepts)}\n\n"
+        f"Texto:\n{truncated_text}"
     )
 
-    # Try a couple of times with slightly different prompts (few-shot) to encourage valid JSON
-    attempts = [
-        base_instruction + " Retorne apenas JSON. Texto:\n\n" + section_text,
-        base_instruction + " Retorne apenas JSON e exemplo de saída: {\"questions\": [{\"question\": \"Pergunta\", \"type\": \"multiple_choice\", \"options\": [\"A\",\"B\"], \"answer\": \"A\", \"justification\": \"\"}]}\n\nTexto:\n\n" + section_text,
-    ]
+    prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
+    if prompt_hash in _llm_cache:
+        raw = _llm_cache[prompt_hash]
+    else:
+        mm = get_model_manager()
+        raw = mm.generate(prompt, max_tokens=600)
+        _llm_cache[prompt_hash] = raw
 
-    mm = get_model_manager()
-    for p in attempts:
-        raw = mm.generate(p, max_tokens=500)
-        parsed = extract_first_json_object(raw)
-        if isinstance(parsed, dict) and 'questions' in parsed:
-            qs = parsed.get('questions') or []
-            return qs
+    parsed = extract_first_json_object(raw)
+    if isinstance(parsed, dict) and 'questions' in parsed:
+        questions = parsed['questions']
+        valid_questions = []
 
-    # If we reach here, LLM did not produce valid JSON. Build a conservative fallback.
-    concepts = extract_concepts(section_text, top_k=3)
-    qs = []
-    for c in concepts:
-        # try to generate a short definition for the correct answer (best-effort)
-        try:
-            mm = get_model_manager()
-            correct = mm.generate(f"Defina em 20 palavras: {c}", max_tokens=60)
-            correct = correct.strip()
-        except Exception:
-            correct = f"Definição de {c}"
+        for q in questions:
+            if not isinstance(q, dict):
+                continue
 
-        options = [correct, "Opção incorreta relacionada", "Opção incorreta 2", "Nenhuma das anteriores"]
-        qs.append({
-            "question": f"O que significa '{c}'?",
-            "type": "multiple_choice",
-            "options": options,
-            "answer": correct,
-            "justification": "Resposta gerada automaticamente"
+            q_type = q.get('type')
+            if q_type == 'multiple_choice':
+                # Validate multiple choice format
+                if (q.get('question') and q.get('options') and
+                    len(q['options']) >= 4 and q.get('correct_answer') and
+                    q.get('justification')):
+                    # Ensure correct_answer is a valid option letter
+                    correct = q['correct_answer'].upper()
+                    if correct in ['A', 'B', 'C', 'D'] and len(q['options']) >= ord(correct) - ord('A') + 1:
+                        valid_questions.append({
+                            'question': q['question'],
+                            'type': 'multiple_choice',
+                            'options': q['options'][:4],  # Limit to 4
+                            'answer': correct,
+                            'justification': q['justification']
+                        })
+
+            elif q_type == 'essay':
+                # Validate essay format
+                if q.get('question') and q.get('correct_answer') and q.get('justification'):
+                    valid_questions.append({
+                        'question': q['question'],
+                        'type': 'essay',
+                        'answer': q['correct_answer'],
+                        'justification': q['justification']
+                    })
+
+        if len(valid_questions) >= 3:  # At least 3 valid questions
+            return valid_questions[:6]  # Limit total
+
+    # Fallback: generate questions based on concepts
+    fallback_questions = []
+    for i, concept in enumerate(concepts[:4]):
+        # Multiple choice for concepts
+        fallback_questions.append({
+            'question': f"Explique o conceito de '{concept}' em suas próprias palavras.",
+            'type': 'essay',
+            'answer': f"Definição e explicação do conceito {concept} baseada no contexto do texto.",
+            'justification': 'Avaliar compreensão e capacidade de síntese do conceito.'
         })
 
-    if not qs:
-        # final fallback: return raw text as single item
-        return [{"raw_text": section_text[:400]}]
+        # Simple multiple choice
+        fallback_questions.append({
+            'question': f"Qual das seguintes opções melhor descreve '{concept}'?",
+            'type': 'multiple_choice',
+            'options': [
+                f"A) {concept} é um conceito fundamental explicado no texto",
+                "B) Alternativa incorreta relacionada ao tema",
+                "C) Alternativa genérica incorreta",
+                "D) Nenhuma das anteriores"
+            ],
+            'answer': 'A',
+            'justification': f'Baseado na explicação de {concept} no texto fornecido.'
+        })
 
-    return qs
+    return fallback_questions[:6] if fallback_questions else [{
+        'question': 'O que é abordado neste texto?',
+        'type': 'essay',
+        'answer': 'O texto discute conceitos e informações específicas.',
+        'justification': 'Questão básica para avaliar leitura compreensiva.'
+    }]
+
+
+def _generate_card_cached(mm, prompt: str) -> str:
+    """Generate card with caching."""
+    prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
+    if prompt_hash in _llm_cache:
+        return _llm_cache[prompt_hash]
+    else:
+        out = mm.generate(prompt, max_tokens=60)  # reduced
+        _llm_cache[prompt_hash] = out
+        return out
 
 
 def generate_cards(concepts: List[str]) -> List[dict]:
     cards = []
     # limit and prepare prompts
-    prompts = [(c, f"Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: {c}") for c in concepts[:6]]
+    prompts = [(c, f"Crie um card em português (máx. 30 palavras) com campos JSON: {{\"title\":\"...\",\"body\":\"...\"}} para o conceito: {c}") for c in concepts[:6]]
     # parallelize a few concurrent LLM calls (keep low to minimize backend contention)
     try:
         llm_workers = int(os.environ.get('LLM_WORKERS', '2'))
@@ -195,15 +460,45 @@ def generate_cards(concepts: List[str]) -> List[dict]:
     results = []
     mm = get_model_manager()
     with ThreadPoolExecutor(max_workers=llm_workers) as ex:
-        futures = {ex.submit(mm.generate, prompt,  max_tokens=60): concept for concept, prompt in prompts}
+        futures = {ex.submit(_generate_card_cached, mm, prompt): concept for concept, prompt in prompts}
         for fut in as_completed(futures):
             concept = futures[fut]
             try:
                 out = fut.result()
+                parsed = extract_first_json_object(out)
+                if isinstance(parsed, dict) and 'title' in parsed and 'body' in parsed:
+                    cards.append({"concept": concept, "card": parsed['body'], "title": parsed['title']})
+                else:
+                    cards.append({"concept": concept, "card": out.strip()[:100], "title": concept})
             except Exception:
-                out = f"[FAILED_TO_GENERATE_CARD] {concept}"
-            results.append((concept, out))
+                cards.append({"concept": concept, "card": f"[FAILED] {concept}", "title": concept})
 
-    for concept, text in results:
-        cards.append({"concept": concept, "card": text.strip() if isinstance(text, str) else str(text)})
     return cards
+
+
+def postprocess_text(text: str) -> str:
+    """Normalize text: remove extra spaces, dedupe lines, clean short lines."""
+    lines = text.split('\n')
+    cleaned = []
+    for line in lines:
+        line = line.strip()
+        if len(line) > 5:  # skip very short lines
+            cleaned.append(line)
+    # dedupe similar lines (simple fuzzy)
+    unique = []
+    for line in cleaned:
+        if not any(line in u or u in line for u in unique):
+            unique.append(line)
+    return '\n'.join(unique)
+
+
+def extract_dates(text: str) -> List[dict]:
+    """Extract important dates from text using regex."""
+    date_pattern = r'(\d{2}/\d{2}/\d{4})'
+    matches = re.findall(date_pattern, text)
+    dates = []
+    for match in matches:
+        # find context around date
+        context = text[max(0, text.find(match)-50):text.find(match)+50]
+        dates.append({"date": match, "context": context.strip()})
+    return dates

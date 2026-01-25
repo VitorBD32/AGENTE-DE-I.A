@@ -2,12 +2,41 @@ import pytesseract
 from PIL import Image
 import hashlib
 import os
+import re
 from multiprocessing import cpu_count
 from concurrent.futures import ProcessPoolExecutor
 
 # cache directory for extracted text
 TEXT_CACHE_DIR = os.path.join(os.getcwd(), "outputs", "text_cache")
 os.makedirs(TEXT_CACHE_DIR, exist_ok=True)
+
+
+def clean_ocr_text(text: str) -> str:
+    """Clean OCR-extracted text by normalizing tabs, spaces, and line breaks.
+
+    - Replace tabs with single spaces
+    - Normalize multiple spaces to single space
+    - Remove excessive line breaks while preserving paragraph structure
+    - Strip leading/trailing whitespace
+    """
+    if not text:
+        return text
+
+    # Replace tabs with spaces
+    text = text.replace('\t', ' ')
+
+    # Normalize multiple spaces to single space
+    text = re.sub(r' +', ' ', text)
+
+    # Normalize line breaks: multiple consecutive newlines to double newline (paragraph separator)
+    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)
+
+    # Remove trailing spaces from each line
+    lines = [line.rstrip() for line in text.split('\n')]
+    text = '\n'.join(lines)
+
+    # Strip overall leading/trailing whitespace
+    return text.strip()
 
 
 def _worker_extract_page(args):
@@ -30,7 +59,7 @@ def _worker_extract_page(args):
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                 txt = pytesseract.image_to_string(img, lang='por')
             d.close()
-            return txt
+            return clean_ocr_text(txt)
     except Exception:
         # fallthrough to other methods below
         pass
@@ -47,7 +76,7 @@ def _worker_extract_page(args):
                     page_text = pytesseract.image_to_string(image, lang='por')
                 except Exception:
                     page_text = page_text or ""
-            return page_text
+            return clean_ocr_text(page_text)
     except Exception:
         return ""
 
@@ -109,7 +138,7 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None):
                     pix = page.get_pixmap(dpi=150)
                     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
                     page_text = pytesseract.image_to_string(img, lang='por')
-                texts.append(page_text)
+                texts.append(clean_ocr_text(page_text))
             d.close()
         except Exception:
             try:
@@ -123,7 +152,7 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None):
                                 page_text = pytesseract.image_to_string(image, lang='por')
                             except Exception:
                                 page_text = page_text or ""
-                        texts.append(page_text)
+                        texts.append(clean_ocr_text(page_text))
             except Exception:
                 raise
 

@@ -9,12 +9,13 @@ from app.models.schema import Document, Section, MobileCard, Quiz
 
 def main():
     if len(sys.argv) < 3 or sys.argv[1] != "ingest":
-        print("Uso: python -m app.main ingest <pdf_path> [--structured]")
+        print("Uso: python -m app.main ingest <pdf_path> [--structured] [--no-llm] [--fast]")
         return
 
     pdf_path = sys.argv[2]
     structured = "--structured" in sys.argv
     no_llm = "--no-llm" in sys.argv
+    fast_mode = "--fast" in sys.argv
 
     sections = []
 
@@ -26,6 +27,11 @@ def main():
     else:
         text = extract_text_from_pdf(pdf_path)
         sections_data = segment_text(text)
+    
+    # Limit sections in fast mode
+    if fast_mode and len(sections_data) > 20:
+        print(f"Fast mode: processing first 20 of {len(sections_data)} sections")
+        sections_data = sections_data[:20]
 
     for sec in sections_data:
         content = sec.get('content') if isinstance(sec, dict) else sec.get('content')
@@ -36,11 +42,11 @@ def main():
             q_list = []
         else:
             summary = summarize_section(content)
-            concepts = extract_concepts(content)
+            concepts = extract_concepts(content, fast=fast_mode)
             # Crie cards a partir dos conceitos
-            raw_cards = generate_cards(concepts)
+            raw_cards = generate_cards(concepts[:3] if fast_mode else concepts)  # limit cards in fast mode
             # Gere questões
-            q_list = generate_structured_questions(content)
+            q_list = generate_structured_questions(content) if not fast_mode else []  # skip questions in fast mode
 
         mobile_cards = []
         for rc in raw_cards:

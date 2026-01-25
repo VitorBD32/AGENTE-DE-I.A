@@ -9,10 +9,48 @@
       "id": "sec_0",
       "title": "Seção sec_0",
       "page_range": "",
-      "summary": "",
-      "concepts": [],
-      "mobile_cards": [],
-      "quizzes": []
+      "summary": "Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\nIntrodução\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nMais texto com detalhes sobre treinamento e avaliação.\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de",
+      "concepts": [
+        "mais",
+        "texto",
+        "detalhes",
+        "treinamento",
+        "avaliação"
+      ],
+      "mobile_cards": [
+        {
+          "title": "mais",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: maiso de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciud"
+        },
+        {
+          "title": "texto",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: texto de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad"
+        },
+        {
+          "title": "detalhes",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: detalhes de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad"
+        },
+        {
+          "title": "treinamento",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: treinamento de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad"
+        },
+        {
+          "title": "avaliação",
+          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: avaliação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação"
+        }
+      ],
+      "quizzes": [
+        {
+          "question": "Pergunta",
+          "type": "multiple_choice",
+          "options": [
+            "A",
+            "B"
+          ],
+          "answer": "A",
+          "justification": ""
+        }
+      ]
     }
   ]
 }
