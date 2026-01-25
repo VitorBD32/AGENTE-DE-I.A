@@ -56,7 +56,9 @@ jobs:
 
       - name: Run DLP/PII scan
         run: |
-          python scripts/scan_for_pii.py --paths "$GITHUB_WORKSPACE" --fail-on-detection || (echo "PII detected" && exit 1)
+          # Exclude VCS logs and common virtualenv/output folders to avoid scanning .git history and artifacts
+          # Exclude VCS logs, model binaries and common virtualenv/output folders to avoid scanning .git history and artifacts
+          python scripts/scan_for_pii.py --paths "$GITHUB_WORKSPACE" --exclude ".git" ".venv" "venv" "outputs" "models" "app/models" ".gguf" --fail-on-detection || (echo "PII detected" && exit 1)
 
       - name: Attempt to build llama-cpp-python (Ubuntu)
         if: matrix.os == 'ubuntu-latest'

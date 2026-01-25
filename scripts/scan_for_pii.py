@@ -50,16 +50,43 @@ def scan_path(path: Path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--paths", nargs="*", default=["."], help="Paths to scan")
+    parser.add_argument("--exclude", nargs="*", default=[".git", ".venv", "venv", "outputs", "models", "app/models", ".gguf"], help="Paths or names to exclude from scanning")
     parser.add_argument("--fail-on-detection", action="store_true", help="Exit with code 1 if any PII is detected")
     args = parser.parse_args()
 
     all_findings = []
+    excludes = [e.strip() for e in args.exclude]
     for p in args.paths:
         path = Path(p)
         if not path.exists():
             print(f"Warning: path {p} does not exist", file=sys.stderr)
             continue
-        all_findings.extend(scan_path(path))
+        # skip scanning .git and other excluded directories
+        def _is_excluded(fpath: Path) -> bool:
+            for ex in excludes:
+                # match by path segment or name
+                try:
+                    if ex in str(fpath):
+                        return True
+                    if fpath.match(ex):
+                        return True
+                except Exception:
+                    continue
+            return False
+
+        # scan but ignore excluded paths
+        for f in path.rglob("*"):
+            if _is_excluded(f):
+                continue
+            if not f.is_file():
+                continue
+            text = extract_text(f)
+            if not text:
+                continue
+            for name, pattern in PATTERNS.items():
+                m = pattern.search(text)
+                if m:
+                    all_findings.append({"file": str(f), "type": name, "match": m.group(0)})
 
     if all_findings:
         print("PII/Pattern findings:")
