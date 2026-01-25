@@ -3,94 +3,156 @@ from PIL import Image
 import hashlib
 import os
 from multiprocessing import cpu_count
+from concurrent.futures import ProcessPoolExecutor
 
 # cache directory for extracted text
 TEXT_CACHE_DIR = os.path.join(os.getcwd(), "outputs", "text_cache")
 os.makedirs(TEXT_CACHE_DIR, exist_ok=True)
 
 
-def extract_text_from_pdf(pdf_path):
-    """Extract text from PDF. Prefer PyMuPDF (faster) if available, otherwise fall back to pdfplumber.
+def _worker_extract_page(args):
+    """Worker function: opens PDF and extracts text for a single page number.
 
-    For large PDFs, using PyMuPDF (`pymupdf`) is significantly faster.
-    """
-    # Try PyMuPDF first
+    Returns page_text (str)."""
+    pdf_path, pnum = args
     try:
-        import fitz  # pymupdf
+        import fitz
+    except Exception:
+        fitz = None
+
+    try:
+        if fitz:
+            d = fitz.open(pdf_path)
+            page = d.load_page(pnum)
+            txt = page.get_text().strip()
+            if not txt:
+                pix = page.get_pixmap(dpi=100)
+                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                txt = pytesseract.image_to_string(img, lang='por')
+            d.close()
+            return txt
+    except Exception:
+        # fallthrough to other methods below
+        pass
+
+    # fallback: try pdfplumber
+    try:
+        import pdfplumber
+        with pdfplumber.open(pdf_path) as pdf:
+            page = pdf.pages[pnum]
+            page_text = page.extract_text() or ""
+            if not page_text or len(page_text.strip()) < 10:
+                try:
+                    image = page.to_image(resolution=150).original
+                    page_text = pytesseract.image_to_string(image, lang='por')
+                except Exception:
+                    page_text = page_text or ""
+            return page_text
+    except Exception:
+        return ""
+
+
+def extract_text_from_pdf(pdf_path, use_cache=True, workers=None):
+    """Extract text from PDF with improved performance:
+
+    - Uses PyMuPDF (`pymupdf`) when available.
+    - Parallelizes per-page extraction using `ProcessPoolExecutor`.
+    - Runs OCR only on pages that return empty text.
+    - Writes an incremental cache file under `outputs/text_cache` to avoid high memory peak.
+
+    Returns the full text string (for backward compatibility). Also writes cache file.
+    """
+    # compute cache key based on file contents
+    h = hashlib.sha256()
+    with open(pdf_path, "rb") as f:
+        while True:
+            chunk = f.read(8192)
+            if not chunk:
+                break
+            h.update(chunk)
+    cache_file = os.path.join(TEXT_CACHE_DIR, h.hexdigest() + ".txt")
+    if use_cache and os.path.exists(cache_file):
+        return open(cache_file, "r", encoding="utf-8").read()
+
+    try:
+        import fitz
         doc = fitz.open(pdf_path)
         page_count = doc.page_count
-
-        # If PDF is large, process pages in parallel (each worker opens the file).
-        # compute cache key based on file contents
-        h = hashlib.sha256()
-        with open(pdf_path, "rb") as f:
-            while True:
-                chunk = f.read(8192)
-                if not chunk:
-                    break
-                h.update(chunk)
-        cache_file = os.path.join(TEXT_CACHE_DIR, h.hexdigest() + ".txt")
-        if os.path.exists(cache_file):
-            return open(cache_file, "r", encoding="utf-8").read()
-
-        if page_count >= 20:
-            from multiprocessing import Pool
-
-            def _extract_page_text(args):
-                pnum = args
-                try:
-                    import fitz
-                    d = fitz.open(pdf_path)
-                    page = d.load_page(pnum)
-                    txt = page.get_text().strip()
-                    if not txt:
-                        pix = page.get_pixmap(dpi=100)
-                        img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                        txt = pytesseract.image_to_string(img, lang='por')
-                    d.close()
-                    return txt
-                except Exception:
-                    return ""
-
-            workers = max(1, min( (cpu_count() or 2), 8))
-            with Pool(processes=workers) as pool:
-                texts = pool.map(_extract_page_text, list(range(page_count)))
-            doc.close()
-            return "\n".join(texts)
-
-        # small document: sequential extraction
-        texts = []
-        for page in doc:
-            page_text = page.get_text().strip()
-            if not page_text:
-                # fallback to rendering image and OCR
-                pix = page.get_pixmap(dpi=150)
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                page_text = pytesseract.image_to_string(img, lang='por')
-            texts.append(page_text)
         doc.close()
-        return "\n".join(texts)
     except Exception:
-        # fallback to pdfplumber (slower)
+        # try to get page count with pdfplumber, else fallback to assume unknown
         try:
             import pdfplumber
-            text = ""
             with pdfplumber.open(pdf_path) as pdf:
-                for page in pdf.pages:
-                    page_text = page.extract_text() or ""
-                    if not page_text or len(page_text.strip()) < 10:  # Se for imagem ou vazio, use OCR
-                        try:
-                            image = page.to_image(resolution=300).original
-                            page_text = pytesseract.image_to_string(image, lang='por')
-                        except Exception:
-                            page_text = page_text or ""
-                    text += page_text + "\n"
-            return text
+                page_count = len(pdf.pages)
         except Exception:
-            # last resort: raise
-            raise
+            page_count = None
 
-# Exemplo de uso
+    # determine workers
+    try:
+        env_workers = int(os.environ.get('PDF_WORKERS', '0') or 0)
+    except Exception:
+        env_workers = 0
+    if not workers:
+        workers = env_workers or max(1, min((cpu_count() or 2), 8))
+
+    # If page_count unknown, do single-pass extraction
+    if not page_count or page_count <= 1:
+        # fallback to simple extraction (sequential)
+        texts = []
+        try:
+            import fitz
+            d = fitz.open(pdf_path)
+            for page in d:
+                page_text = page.get_text().strip()
+                if not page_text:
+                    pix = page.get_pixmap(dpi=150)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    page_text = pytesseract.image_to_string(img, lang='por')
+                texts.append(page_text)
+            d.close()
+        except Exception:
+            try:
+                import pdfplumber
+                with pdfplumber.open(pdf_path) as pdf:
+                    for page in pdf.pages:
+                        page_text = page.extract_text() or ""
+                        if not page_text or len(page_text.strip()) < 10:
+                            try:
+                                image = page.to_image(resolution=150).original
+                                page_text = pytesseract.image_to_string(image, lang='por')
+                            except Exception:
+                                page_text = page_text or ""
+                        texts.append(page_text)
+            except Exception:
+                raise
+
+        # write cache
+        with open(cache_file, "w", encoding="utf-8") as cf:
+            cf.write("\n".join(texts))
+        return "\n".join(texts)
+
+    # process pages in parallel, writing incrementally to cache_file
+    page_indices = list(range(page_count))
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        # map preserves order
+        args_iter = ((pdf_path, i) for i in page_indices)
+        with open(cache_file, "w", encoding="utf-8") as cf:
+            first = True
+            for page_text in ex.map(_worker_extract_page, args_iter):
+                # normalize
+                if not page_text:
+                    page_text = ""
+                # write separator and page text
+                if not first:
+                    cf.write("\n")
+                cf.write(page_text)
+                first = False
+
+    # return content
+    return open(cache_file, "r", encoding="utf-8").read()
+
+
 if __name__ == "__main__":
     text = extract_text_from_pdf("path/to/sample.pdf")
     print(text[:500])  # Preview

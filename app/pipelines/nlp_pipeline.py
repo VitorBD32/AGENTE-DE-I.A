@@ -1,12 +1,33 @@
-from sentence_transformers import SentenceTransformer
 from typing import List
-from app.models.model_manager import ModelManager
 import re
 import os
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
-_embed_model = SentenceTransformer('all-MiniLM-L6-v2')
-_model_manager = ModelManager(gguf_path='models/mistral-7b-instruct-v0.1.Q4_0.gguf' if os.path.exists('models/mistral-7b-instruct-v0.1.Q4_0.gguf') else None, hf_model='distilgpt2')
+# lazy-loaded embedding/model manager to avoid heavy imports at module import time
+_embed_model = None
+_model_manager = None
+
+def get_embed_model():
+    global _embed_model
+    if _embed_model is None:
+        from sentence_transformers import SentenceTransformer
+        _embed_model = SentenceTransformer('all-MiniLM-L6-v2')
+    return _embed_model
+
+def get_model_manager():
+    global _model_manager
+    if _model_manager is None:
+        from app.models.model_manager import ModelManager
+        gguf_path = None
+        model_dir = os.path.join(os.getcwd(), 'models')
+        if os.path.isdir(model_dir):
+            for fn in os.listdir(model_dir):
+                if fn.lower().endswith('.gguf'):
+                    gguf_path = os.path.join(model_dir, fn)
+                    break
+        _model_manager = ModelManager(gguf_path=gguf_path, hf_model='distilgpt2')
+    return _model_manager
 
 def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
     """Segment blocks (from ingest_pdf_structured) into logical sections using heading heuristics.
@@ -55,8 +76,16 @@ def extract_concepts(section_text: str, top_k: int = 5) -> List[str]:
         if len(sents) > max_sents:
             sents = sents[:max_sents]
 
-        # compute embeddings
-        emb = _embed_model.encode(sents, convert_to_numpy=True)
+        # compute embeddings in batches to avoid memory spikes
+        batch_size = 64
+        import numpy as _np
+        embed_model = get_embed_model()
+        emb_parts = []
+        for i in range(0, len(sents), batch_size):
+            chunk = sents[i:i+batch_size]
+            part = embed_model.encode(chunk, convert_to_numpy=True, batch_size=batch_size)
+            emb_parts.append(part)
+        emb = _np.vstack(emb_parts)
 
         # centroid and cosine similarity
         import numpy as np
@@ -90,13 +119,15 @@ def extract_concepts(section_text: str, top_k: int = 5) -> List[str]:
 
 def summarize_section(section_text: str) -> str:
     prompt = f"Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\n{section_text}"
-    return _model_manager.generate(prompt, max_tokens=150)
+    mm = get_model_manager()
+    return mm.generate(prompt, max_tokens=150)
 
 from app.utils.llm_parsing import extract_first_json_object
 
 def generate_questions(section_text: str) -> str:
     prompt = f"Gere 7 questões: 4 múltipla escolha (4 alternativas, resposta correta) e 3 dissertativas. Indique resposta e justificativa. Texto:\n\n{section_text}"
-    return _model_manager.generate(prompt, max_tokens=400)
+    mm = get_model_manager()
+    return mm.generate(prompt, max_tokens=400)
 
 def generate_structured_questions(section_text: str):
     """Ask the LLM to produce structured JSON with questions and parse it into Python objects.
@@ -115,8 +146,9 @@ def generate_structured_questions(section_text: str):
         base_instruction + " Retorne apenas JSON e exemplo de saída: {\"questions\": [{\"question\": \"Pergunta\", \"type\": \"multiple_choice\", \"options\": [\"A\",\"B\"], \"answer\": \"A\", \"justification\": \"\"}]}\n\nTexto:\n\n" + section_text,
     ]
 
+    mm = get_model_manager()
     for p in attempts:
-        raw = _model_manager.generate(p, max_tokens=500)
+        raw = mm.generate(p, max_tokens=500)
         parsed = extract_first_json_object(raw)
         if isinstance(parsed, dict) and 'questions' in parsed:
             qs = parsed.get('questions') or []
@@ -128,7 +160,8 @@ def generate_structured_questions(section_text: str):
     for c in concepts:
         # try to generate a short definition for the correct answer (best-effort)
         try:
-            correct = _model_manager.generate(f"Defina em 20 palavras: {c}", max_tokens=60)
+            mm = get_model_manager()
+            correct = mm.generate(f"Defina em 20 palavras: {c}", max_tokens=60)
             correct = correct.strip()
         except Exception:
             correct = f"Definição de {c}"
@@ -151,8 +184,26 @@ def generate_structured_questions(section_text: str):
 
 def generate_cards(concepts: List[str]) -> List[dict]:
     cards = []
-    for c in concepts[:3]:
-        prompt = f"Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: {c}"
-        text = _model_manager.generate(prompt, max_tokens=60)
-        cards.append({"concept": c, "card": text.strip()})
+    # limit and prepare prompts
+    prompts = [(c, f"Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: {c}") for c in concepts[:6]]
+    # parallelize a few concurrent LLM calls (keep low to minimize backend contention)
+    try:
+        llm_workers = int(os.environ.get('LLM_WORKERS', '2'))
+    except Exception:
+        llm_workers = 2
+
+    results = []
+    mm = get_model_manager()
+    with ThreadPoolExecutor(max_workers=llm_workers) as ex:
+        futures = {ex.submit(mm.generate, prompt,  max_tokens=60): concept for concept, prompt in prompts}
+        for fut in as_completed(futures):
+            concept = futures[fut]
+            try:
+                out = fut.result()
+            except Exception:
+                out = f"[FAILED_TO_GENERATE_CARD] {concept}"
+            results.append((concept, out))
+
+    for concept, text in results:
+        cards.append({"concept": concept, "card": text.strip() if isinstance(text, str) else str(text)})
     return cards

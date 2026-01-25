@@ -14,6 +14,7 @@ def main():
 
     pdf_path = sys.argv[2]
     structured = "--structured" in sys.argv
+    no_llm = "--no-llm" in sys.argv
 
     sections = []
 
@@ -28,17 +29,25 @@ def main():
 
     for sec in sections_data:
         content = sec.get('content') if isinstance(sec, dict) else sec.get('content')
-        summary = summarize_section(content)
-        concepts = extract_concepts(content)
-        # Crie cards a partir dos conceitos
-        raw_cards = generate_cards(concepts)
+        if no_llm:
+            summary = ""
+            concepts = []
+            raw_cards = []
+            q_list = []
+        else:
+            summary = summarize_section(content)
+            concepts = extract_concepts(content)
+            # Crie cards a partir dos conceitos
+            raw_cards = generate_cards(concepts)
+            # Gere questões
+            q_list = generate_structured_questions(content)
+
         mobile_cards = []
         for rc in raw_cards:
             title = rc.get("concept")
             content_card = rc.get("card")
             mobile_cards.append(MobileCard(title=title, content=content_card))
-        # Gere questões
-        q_list = generate_structured_questions(content)
+
         quizzes = []
         for q in q_list:
             if isinstance(q, dict) and 'question' in q:
