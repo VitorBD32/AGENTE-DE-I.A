@@ -3,8 +3,8 @@ import os
 import json
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
-from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks
-from app.models.schema import Document, Section, MobileCard, Quiz
+from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks, process_section_batch
+from app.models.schema import Document, Section, MobileCard, Quiz, Concept
 
 
 def main():
@@ -41,12 +41,20 @@ def main():
             raw_cards = []
             q_list = []
         else:
-            summary = summarize_section(content)
-            concepts = extract_concepts(content, fast=fast_mode)
-            # Crie cards a partir dos conceitos
-            raw_cards = generate_cards(concepts[:3] if fast_mode else concepts)  # limit cards in fast mode
-            # Gere questões
-            q_list = generate_structured_questions(content) if not fast_mode else []  # skip questions in fast mode
+            # If fast_mode prefer grouped prompt (fewer LLM calls)
+            if fast_mode:
+                batch = process_section_batch(content, fast_mode=True)
+                summary = batch.get('summary', '')
+                concepts = batch.get('concepts', [])
+                raw_cards = batch.get('cards', [])
+                q_list = batch.get('questions', [])
+            else:
+                summary = summarize_section(content)
+                concepts = extract_concepts(content, fast=fast_mode)
+                # Crie cards a partir dos conceitos
+                raw_cards = generate_cards(concepts[:3] if fast_mode else concepts)  # limit cards in fast mode
+                # Gere questões
+                q_list = generate_structured_questions(content) if not fast_mode else []  # skip questions in fast mode
 
         mobile_cards = []
         for rc in raw_cards:
@@ -67,16 +75,47 @@ def main():
             else:
                 quizzes.append(Quiz(question=str(q), type='generated', options=[], answer='', justification=''))
 
-        page_range = sec.get('page_range') if isinstance(sec, dict) else ""
-        if isinstance(page_range, list):
-            page_range = f"{page_range[0]}-{page_range[-1]}"
+        # Normalize page_range to Optional[List[int]]
+        page_range = sec.get('page_range') if isinstance(sec, dict) else None
+        if isinstance(page_range, str):
+            try:
+                start, end = map(int, page_range.split('-', 1))
+                page_range = [start, end]
+            except Exception:
+                page_range = None
+        elif isinstance(page_range, list) and len(page_range) >= 2:
+            # ensure ints
+            page_range = [int(page_range[0]), int(page_range[-1])]
+        else:
+            page_range = None
+
+        # Normalize concepts to List[Concept]
+        concept_objs = []
+        try:
+            if not concepts:
+                concept_objs = []
+            else:
+                for i, c in enumerate(concepts):
+                    # if already a Concept-like dict or model, let pydantic handle it
+                    if isinstance(c, dict):
+                        if 'id' not in c:
+                            c['id'] = f"c_{i}_{abs(hash(c.get('name', str(c))) )%10000}"
+                        concept_objs.append(c)
+                    elif hasattr(c, 'id') and hasattr(c, 'name'):
+                        concept_objs.append(c)
+                    else:
+                        name = str(c)
+                        cid = f"c_{i}_{abs(hash(name))%10000}"
+                        concept_objs.append(Concept(id=cid, name=name))
+        except Exception:
+            concept_objs = []
 
         sections.append(Section(
             id=sec.get('id', 'sec'),
             title=sec.get('title', f"Seção {sec.get('id','')}") if isinstance(sec, dict) else sec.get('id', ''),
-            page_range=page_range or "",
+            page_range=page_range,
             summary=summary,
-            concepts=concepts,
+            concepts=concept_objs,
             mobile_cards=mobile_cards,
             quizzes=quizzes
         ))
