@@ -9,13 +9,14 @@ from app.models.schema import Document, Section, MobileCard, Quiz, Concept
 
 def main():
     if len(sys.argv) < 3 or sys.argv[1] != "ingest":
-        print("Uso: python -m app.main ingest <pdf_path> [--structured] [--no-llm] [--fast]")
+        print("Uso: python -m app.main ingest <pdf_path> [--structured] [--no-llm] [--fast] [--grouped]")
         return
 
     pdf_path = sys.argv[2]
     structured = "--structured" in sys.argv
     no_llm = "--no-llm" in sys.argv
     fast_mode = "--fast" in sys.argv
+    grouped = "--grouped" in sys.argv  # force grouped prompt per section (fewer LLM calls)
 
     sections = []
 
@@ -42,7 +43,13 @@ def main():
             q_list = []
         else:
             # If fast_mode prefer grouped prompt (fewer LLM calls)
-            if fast_mode:
+            if grouped:
+                batch = process_section_batch(content, fast_mode=fast_mode)
+                summary = batch.get('summary', '')
+                concepts = batch.get('concepts', [])
+                raw_cards = batch.get('cards', [])
+                q_list = batch.get('questions', [])
+            elif fast_mode:
                 batch = process_section_batch(content, fast_mode=True)
                 summary = batch.get('summary', '')
                 concepts = batch.get('concepts', [])
