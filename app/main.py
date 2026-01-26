@@ -58,8 +58,22 @@ def main():
 
         mobile_cards = []
         for rc in raw_cards:
-            title = rc.get("concept")
-            content_card = rc.get("card")
+            title = None
+            content_card = None
+            if isinstance(rc, dict):
+                title = rc.get("concept") or rc.get("title") or rc.get("name")
+                content_card = rc.get("card") or rc.get("body") or rc.get("content")
+            else:
+                # fallback to string representation
+                title = str(rc)
+                content_card = str(rc)
+
+            # ensure strings (pydantic will validate)
+            if title is None:
+                title = ""
+            if content_card is None:
+                content_card = ""
+
             mobile_cards.append(MobileCard(title=title, content=content_card))
 
         quizzes = []
