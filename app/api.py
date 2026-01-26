@@ -4,7 +4,7 @@ import tempfile
 import os
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
-from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks, postprocess_text, extract_dates
+from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks, postprocess_text, extract_dates, process_section_batch
 from app.models.schema import Document, Section, MobileCard, Quiz, Concept
 import logging
 
@@ -18,7 +18,7 @@ def root():
     return RedirectResponse(url="/docs")
 
 @app.post("/ingest")
-async def ingest_pdf(file: UploadFile = File(...), structured: bool = False):
+async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, grouped: bool = False, fast: bool = False):
     if not file.filename.lower().endswith('.pdf'):
         raise HTTPException(status_code=400, detail="Apenas arquivos PDF são suportados")
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -40,12 +40,24 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False):
         for sec in sections_data:
             section_text = sec.get('content') if isinstance(sec, dict) else sec.get('content')
             processed_content = postprocess_text(section_text)
-            summary = summarize_section(section_text)
-            concepts = extract_concepts(section_text)
-            # instantiate Concept models
-            concepts_list = [Concept(id=f"concept_{i}", name=c) for i, c in enumerate(concepts)]
+            # If grouped prompts requested, get summary/concepts/cards/questions in one call
+            if grouped:
+                batch = process_section_batch(section_text, fast_mode=fast)
+                summary = batch.get('summary', '')
+                concepts = batch.get('concepts', [])
+                raw_cards = batch.get('cards', [])
+                q_list = batch.get('questions', [])
+            else:
+                summary = summarize_section(section_text)
+                concepts = extract_concepts(section_text, fast=fast)
+                # instantiate Concept models
+                q_list = generate_structured_questions(section_text) if not fast else []
 
-            raw_cards = generate_cards(concepts)
+                raw_cards = generate_cards(concepts)
+
+            # instantiate Concept models
+            concepts_list = [Concept(id=f"concept_{i}", name=c) if not isinstance(c, dict) else c for i, c in enumerate(concepts)]
+
             mobile_cards = []
             for rc in raw_cards:
                 title = rc.get('concept', 'Conceito') or 'Conceito'
@@ -55,8 +67,6 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False):
                 if not card_body or card_body == '...':
                     card_body = f'Card sobre o conceito: {title}'
                 mobile_cards.append(MobileCard(title=title, content=card_body))
-
-            q_list = generate_structured_questions(section_text)
             quizzes = []
             for q in q_list:
                 if isinstance(q, dict) and 'question' in q:
