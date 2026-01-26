@@ -17,11 +17,12 @@ def test_generate_structured_questions_parsing(monkeypatch):
     # monkeypatch the ModelManager.generate used in pipeline to return a JSON string
     class FakeMM:
         def generate(self, prompt, max_tokens=0):
-            return '{"questions": [{"question":"Q1","type":"multiple_choice","options":["A","B","C","D"],"answer":"A","justification":"Ok"}]}'
+            return '{"questions": [{"question":"Q1","type":"multiple_choice","options":["A","B","C","D"],"correct_answer":"A","justification":"Ok"},{"question":"Q2","type":"multiple_choice","options":["A","B","C","D"],"correct_answer":"B","justification":"Ok"},{"question":"Q3","type":"multiple_choice","options":["A","B","C","D"],"correct_answer":"C","justification":"Ok"}]}'
 
     # replace the private _model_manager instance
     import app.pipelines.nlp_pipeline as nlp
     nlp._model_manager = FakeMM()
+    nlp._llm_cache.clear()
 
     q_list = generate_structured_questions('dummy')
     assert isinstance(q_list, list)
