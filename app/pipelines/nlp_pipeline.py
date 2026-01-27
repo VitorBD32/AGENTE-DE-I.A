@@ -2,6 +2,7 @@ from typing import List
 import re
 import os
 import hashlib
+import atexit
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -37,8 +38,22 @@ def _ensure_shelf():
         _llm_shelf = shelve.open(_llm_cache_path)
         for k in _llm_shelf:
             _llm_cache[k] = _llm_shelf[k]
+        # Register cleanup handler to ensure shelf is properly closed
+        atexit.register(_close_shelf)
     except Exception:
         _llm_shelf = None
+
+
+def _close_shelf():
+    """Close the persistent shelf if it's open. Called automatically at exit via atexit."""
+    global _llm_shelf
+    if _llm_shelf is not None:
+        try:
+            _llm_shelf.close()
+        except Exception:
+            pass
+        finally:
+            _llm_shelf = None
 
 
 def _llm_cache_get(key):
