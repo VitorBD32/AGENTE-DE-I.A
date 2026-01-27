@@ -10,6 +10,54 @@ _embed_model = None
 _model_manager = None
 # simple in-memory cache for LLM responses (key: hash of prompt)
 _llm_cache = {}
+_llm_shelf = None
+# Optional persistent cache path via env var LLM_CACHE_PATH or LLM_CACHE_FILE
+_llm_cache_path = os.environ.get('LLM_CACHE_PATH') or os.environ.get('LLM_CACHE_FILE')
+
+
+def _ensure_shelf():
+    """Initialize the persistent shelf lazily using current env vars.
+    This checks for LLM_CACHE_PATH/LLM_CACHE_FILE at call time so tests that
+    set the environment dynamically will work.
+    """
+    global _llm_shelf, _llm_cache_path
+    if _llm_shelf is not None:
+        return
+    # Re-read env var at call-time to support dynamic setting in tests
+    path = os.environ.get('LLM_CACHE_PATH') or os.environ.get('LLM_CACHE_FILE')
+    if not path:
+        return
+    _llm_cache_path = path
+    try:
+        # Ensure parent dir exists
+        parent = os.path.dirname(str(_llm_cache_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        import shelve
+        _llm_shelf = shelve.open(_llm_cache_path)
+        for k in _llm_shelf:
+            _llm_cache[k] = _llm_shelf[k]
+    except Exception:
+        _llm_shelf = None
+
+
+def _llm_cache_get(key):
+    _ensure_shelf()
+    return _llm_cache.get(key)
+
+
+def _llm_cache_set(key, value):
+    _ensure_shelf()
+    _llm_cache[key] = value
+    try:
+        if _llm_shelf is not None:
+            _llm_shelf[key] = value
+            try:
+                _llm_shelf.sync()
+            except Exception:
+                pass
+    except Exception:
+        pass
 
 def get_embed_model():
     global _embed_model
@@ -250,12 +298,13 @@ def summarize_section(section_text: str) -> str:
     )
 
     prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
-    if prompt_hash in _llm_cache:
-        raw = _llm_cache[prompt_hash]
+    cached = _llm_cache_get(prompt_hash)
+    if cached is not None:
+        raw = cached
     else:
         mm = get_model_manager()
         raw = mm.generate(prompt, max_tokens=200)
-        _llm_cache[prompt_hash] = raw
+        _llm_cache_set(prompt_hash, raw)
 
     parsed = extract_first_json_object(raw)
     if isinstance(parsed, dict) and 'resumo_principal' in parsed:
@@ -299,12 +348,13 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
     )
     
     prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
-    if prompt_hash in _llm_cache:
-        raw = _llm_cache[prompt_hash]
+    cached = _llm_cache_get(prompt_hash)
+    if cached is not None:
+        raw = cached
     else:
         mm = get_model_manager()
         raw = mm.generate(prompt, max_tokens=300 if fast_mode else 250)
-        _llm_cache[prompt_hash] = raw
+        _llm_cache_set(prompt_hash, raw)
     
     parsed = extract_first_json_object(raw)
     if isinstance(parsed, dict) and 'summary' in parsed:
@@ -357,12 +407,13 @@ def generate_structured_questions(section_text: str) -> List[dict]:
     )
 
     prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
-    if prompt_hash in _llm_cache:
-        raw = _llm_cache[prompt_hash]
+    cached = _llm_cache_get(prompt_hash)
+    if cached is not None:
+        raw = cached
     else:
         mm = get_model_manager()
         raw = mm.generate(prompt, max_tokens=600)
-        _llm_cache[prompt_hash] = raw
+        _llm_cache_set(prompt_hash, raw)
 
     parsed = extract_first_json_object(raw)
     if isinstance(parsed, dict) and 'questions' in parsed:
@@ -439,11 +490,12 @@ def generate_structured_questions(section_text: str) -> List[dict]:
 def _generate_card_cached(mm, prompt: str) -> str:
     """Generate card with caching."""
     prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
-    if prompt_hash in _llm_cache:
-        return _llm_cache[prompt_hash]
+    cached = _llm_cache_get(prompt_hash)
+    if cached is not None:
+        return cached
     else:
         out = mm.generate(prompt, max_tokens=60)  # reduced
-        _llm_cache[prompt_hash] = out
+        _llm_cache_set(prompt_hash, out)
         return out
 
 

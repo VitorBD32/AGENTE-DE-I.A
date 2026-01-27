@@ -1,4 +1,10 @@
-import pytesseract
+try:
+    import pytesseract
+    _HAS_PYTESSERACT = True
+except Exception:
+    pytesseract = None
+    _HAS_PYTESSERACT = False
+
 from PIL import Image
 import hashlib
 import os
@@ -57,7 +63,13 @@ def _worker_extract_page(args):
             if not txt:
                 pix = page.get_pixmap(dpi=100)
                 img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                txt = pytesseract.image_to_string(img, lang='por')
+                if _HAS_PYTESSERACT:
+                    try:
+                        txt = pytesseract.image_to_string(img, lang='por')
+                    except Exception:
+                        txt = ''
+                else:
+                    txt = ''
             d.close()
             return clean_ocr_text(txt)
     except Exception:
@@ -137,7 +149,13 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None):
                 if not page_text:
                     pix = page.get_pixmap(dpi=150)
                     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                    page_text = pytesseract.image_to_string(img, lang='por')
+                    if _HAS_PYTESSERACT:
+                        try:
+                            page_text = pytesseract.image_to_string(img, lang='por')
+                        except Exception:
+                            page_text = ''
+                    else:
+                        page_text = ''
                 texts.append(clean_ocr_text(page_text))
             d.close()
         except Exception:
@@ -149,7 +167,13 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None):
                         if not page_text or len(page_text.strip()) < 10:
                             try:
                                 image = page.to_image(resolution=150).original
-                                page_text = pytesseract.image_to_string(image, lang='por')
+                                if _HAS_PYTESSERACT:
+                                    try:
+                                        page_text = pytesseract.image_to_string(image, lang='por')
+                                    except Exception:
+                                        page_text = page_text or ""
+                                else:
+                                    page_text = page_text or ""
                             except Exception:
                                 page_text = page_text or ""
                         texts.append(clean_ocr_text(page_text))

@@ -9,8 +9,12 @@ from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
 from app.models.model_manager import DocumentMapper
 
 
-def test_complete_pipeline(pdf_path: str):
+def test_complete_pipeline():
     """Test the complete pipeline from PDF to AIM-CID document."""
+    pdf_path = 'tests/fixtures/sample.pdf'
+    if not os.path.exists(pdf_path):
+        import pytest
+        pytest.skip("sample PDF fixture missing; skipping integration test")
     print("=== Testing Complete Pipeline ===")
 
     # Fase 1: Extract and clean text
@@ -57,7 +61,7 @@ def test_complete_pipeline(pdf_path: str):
             'content': section['content'],
             'summary': summary,
             'concepts': concepts,
-            'quizzes': [q.dict() for q in quizzes] if quizzes else [],
+            'quizzes': [q.dict() if hasattr(q, 'dict') else q for q in quizzes] if quizzes else [],
             'processed_content': section['content']
         }
         processed_sections.append(section_data)
@@ -82,17 +86,23 @@ def test_complete_pipeline(pdf_path: str):
     # Fase 4: Validation and Export
     print("\n5. Validating and exporting JSON...")
 
-    # Convert to dict for JSON serialization
-    doc_dict = aim_cid_document.dict()
+    # Convert to dict for JSON serialization (use model_dump for Pydantic v2 compatibility)
+    if hasattr(aim_cid_document, 'model_dump'):
+        doc_dump = aim_cid_document.model_dump(mode="json")
+    else:
+        doc_dump = aim_cid_document.dict()
     print(f"   Document validates successfully")
 
     # Save sample output
     output_file = "outputs/test_pipeline_output.json"
     with open(output_file, 'w', encoding='utf-8') as f:
-        json.dump(doc_dict, f, indent=2, ensure_ascii=False)
+        if isinstance(doc_dump, str):
+            f.write(doc_dump)
+        else:
+            json.dump(doc_dump, f, indent=2, ensure_ascii=False)
     print(f"   Saved output to {output_file}")
 
-    return aim_cid_document
+    # Test completed successfully
 
 
 if __name__ == "__main__":
