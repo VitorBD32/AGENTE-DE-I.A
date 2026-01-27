@@ -79,12 +79,11 @@ jobs:
           # Try installing reportlab; don't fail the job if it can't be installed
           python -m pip install reportlab || echo "reportlab install failed; skipping layout fixture generation"
           # Attempt to run the script that generates tests/fixtures/layout_sample.pdf, in a shell-agnostic way
-          python -c "import pathlib, subprocess, sys; script = pathlib.Path('tests/scripts/create_layout_pdf.py'); \
-print('layout fixture script not found; skipping') if not script.is_file() else (subprocess.call([sys.executable, str(script)]) or print('layout generation failed; tests will skip if fixture missing'))"
+          python -c "import pathlib,subprocess,sys; script=pathlib.Path('tests/scripts/create_layout_pdf.py'); print('layout fixture script not found; skipping') if not script.is_file() else (subprocess.call([sys.executable, str(script)]) or print('layout generation failed; tests will skip if fixture missing'))"
 
       - name: Run tests
         run: |
-          python -m pytest -q
+          python -m pytest --junitxml=test-results.xml -q
 
       - name: Lint (optional)
         run: |
@@ -96,4 +95,4 @@ print('layout fixture script not found; skipping') if not script.is_file() else 
         uses: actions/upload-artifact@v4
         with:
           name: pytest-report
-          path: .
+          path: test-results.xml
