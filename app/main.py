@@ -100,9 +100,12 @@ def main():
         page_range = sec.get('page_range') if isinstance(sec, dict) else None
         if isinstance(page_range, str):
             try:
-                start, end = map(int, page_range.split('-', 1))
+                parts = page_range.split('-', 1)
+                if len(parts) != 2:
+                    raise ValueError(f"Invalid page_range format: {page_range!r}")
+                start, end = map(int, parts)
                 page_range = [start, end]
-            except Exception:
+            except (ValueError, TypeError):
                 page_range = None
         elif isinstance(page_range, list) and len(page_range) >= 2:
             # ensure ints
