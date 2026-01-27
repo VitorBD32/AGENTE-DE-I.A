@@ -96,6 +96,9 @@ def test_complete_pipeline():
     # Save sample output
     output_file = "outputs/test_pipeline_output.json"
     with open(output_file, 'w', encoding='utf-8') as f:
+        # Note: model_dump(mode="json") typically returns a dict in standard Pydantic v2,
+        # but in some custom configurations or overrides it may return a JSON string.
+        # Handle both cases here to remain compatible with such configurations.
         if isinstance(doc_dump, str):
             f.write(doc_dump)
         else:

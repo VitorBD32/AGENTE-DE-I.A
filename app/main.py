@@ -154,13 +154,10 @@ def main():
     os.makedirs("outputs", exist_ok=True)
     out_path = os.path.join("outputs", os.path.basename(pdf_path) + ".json")
     with open(out_path, "w", encoding="utf-8") as f:
-        # Use model_dump(mode="json") if available to avoid datetime serialization issues
+        # Use model_dump(mode="json") if available to get a JSON-compatible dict and avoid datetime serialization issues
         if hasattr(doc, 'model_dump'):
             payload = doc.model_dump(mode="json")
-            if isinstance(payload, str):
-                f.write(payload)
-            else:
-                json.dump(payload, f, ensure_ascii=False, indent=2)
+            json.dump(payload, f, ensure_ascii=False, indent=2)
         else:
             json.dump(doc.dict(), f, ensure_ascii=False, indent=2)
 
