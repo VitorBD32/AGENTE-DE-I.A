@@ -196,4 +196,4 @@ python -m app.main ingest large.pdf --fast
 
 ---
 
-Se desejar, posso: (a) aplicar automaticamente as alterações mínimas de código sugeridas (background task + PDF_DPI env var), ou (b) criar um exemplo de endpoint de streaming/NDJSON para integrar ao front-end. Informe qual ação preferida.
+Próximos passos: considerar (a) aplicar as alterações mínimas de código sugeridas (background task + variável de ambiente `PDF_DPI`), ou (b) criar um exemplo de endpoint de streaming/NDJSON para integrar ao front-end.
