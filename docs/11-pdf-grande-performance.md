@@ -132,8 +132,6 @@ def stream_job(job_id: str):
 ```
 
 **Notas**: preferir BackgroundTasks ou uma fila (Celery/RQ) para jobs de longa duração; streaming NDJSON melhora UX, mas precisa de coordenação com o front-end para lidar com reconexões e parcialidade.
-```
-
 5) app/utils/llm_parsing.py
 - Por que: caching LLM e embeddings estão aqui; o arquivo já tem suporte a shelf persistente via `LLM_CACHE_PATH`.
 - O que mudar:
