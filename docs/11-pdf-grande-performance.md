@@ -67,13 +67,18 @@ A seguir um exemplo completo e prático que demonstra como **1)** aceitar o uplo
 
 ```py
 # app/api_jobs.py  (exemplo)
-import json, time, os
-from fastapi import FastAPI, BackgroundTasks
+import json, time, os, uuid, re
+from fastapi import FastAPI, BackgroundTasks, UploadFile, File, HTTPException
 from pathlib import Path
 
 app = FastAPI()
 JOB_DIR = Path('outputs/jobs')
+UPLOAD_DIR = Path('outputs/uploads')
 JOB_DIR.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# Rastreamento de uploads conhecidos (em produção, use banco de dados)
+_known_uploads = {}
 
 
 def run_pipeline_and_write_ndjson(tmp_path: str, out_file: str, structured: bool, fast: bool):
@@ -84,28 +89,83 @@ def run_pipeline_and_write_ndjson(tmp_path: str, out_file: str, structured: bool
             f.write(json.dumps(item, ensure_ascii=False) + '\n')
 
 
-@app.post('/ingest')
-async def ingest_pdf(background_tasks: BackgroundTasks, file_path: str, structured: bool = True, fast: bool = False):
-    # verificações rápidas: page_count, size
-    if os.path.getsize(file_path) > 200 * 1024 * 1024:  # exemplo: 200MB
-        return {'status':'rejected', 'reason': 'file too large, try --fast or split the file'}, 413
+def validate_job_id(job_id: str) -> str:
+    """Valida job_id para prevenir path traversal. Retorna job_id normalizado."""
+    # Aceita apenas caracteres alfanuméricos, hífens e underscores
+    if not re.match(r'^[a-zA-Z0-9_-]+$', job_id):
+        raise HTTPException(status_code=400, detail='Invalid job_id format')
+    return job_id
 
-    job_id = f"job-{int(time.time())}"
+
+def get_upload_path(upload_id: str) -> Path:
+    """Mapeia upload_id opaco para caminho real do arquivo, prevenindo path traversal."""
+    if upload_id not in _known_uploads:
+        raise HTTPException(status_code=404, detail='Upload not found')
+    return _known_uploads[upload_id]
+
+
+@app.post('/upload')
+async def upload_pdf(file: UploadFile = File(...)):
+    """Upload seguro de PDF, retorna upload_id opaco."""
+    if not file.filename.endswith('.pdf'):
+        raise HTTPException(status_code=400, detail='Only PDF files allowed')
+    
+    # Gerar ID opaco para o upload
+    upload_id = str(uuid.uuid4())
+    file_path = UPLOAD_DIR / f"{upload_id}.pdf"
+    
+    # Salvar arquivo no diretório controlado
+    with open(file_path, 'wb') as f:
+        content = await file.read()
+        if len(content) > 200 * 1024 * 1024:  # 200MB
+            raise HTTPException(status_code=413, detail='File too large, try --fast or split the file')
+        f.write(content)
+    
+    # Registrar upload conhecido
+    _known_uploads[upload_id] = file_path
+    return {'upload_id': upload_id, 'filename': file.filename}
+
+
+@app.post('/ingest')
+async def ingest_pdf(background_tasks: BackgroundTasks, upload_id: str, structured: bool = True, fast: bool = False):
+    # Mapeia upload_id para caminho seguro (previne path traversal)
+    file_path = get_upload_path(upload_id)
+    
+    job_id = str(uuid.uuid4())
     out_file = str(JOB_DIR / f"{job_id}.ndjson")
     # iniciar o job em background (persistente entre requests)
-    background_tasks.add_task(run_pipeline_and_write_ndjson, file_path, out_file, structured, fast)
+    background_tasks.add_task(run_pipeline_and_write_ndjson, str(file_path), out_file, structured, fast)
     return {'status':'accepted', 'job': job_id, 'results_path': out_file}
 
 
 @app.get('/ingest/status/{job_id}')
 def job_status(job_id: str):
+    # Valida job_id para prevenir path traversal
+    job_id = validate_job_id(job_id)
     f = JOB_DIR / f"{job_id}.ndjson"
+    # Resolve e verifica que o caminho está dentro de JOB_DIR
+    try:
+        resolved = f.resolve()
+        if not resolved.is_relative_to(JOB_DIR.resolve()):
+            raise HTTPException(status_code=400, detail='Invalid job_id')
+    except (ValueError, OSError):
+        raise HTTPException(status_code=400, detail='Invalid job_id')
     return {'exists': f.exists(), 'path': str(f)}
 
 
 @app.get('/ingest/stream/{job_id}')
 def stream_job(job_id: str):
+    # Valida job_id para prevenir path traversal
+    job_id = validate_job_id(job_id)
     file_path = JOB_DIR / f"{job_id}.ndjson"
+    # Resolve e verifica que o caminho está dentro de JOB_DIR
+    try:
+        resolved = file_path.resolve()
+        if not resolved.is_relative_to(JOB_DIR.resolve()):
+            raise HTTPException(status_code=400, detail='Invalid job_id')
+    except (ValueError, OSError):
+        raise HTTPException(status_code=400, detail='Invalid job_id')
+    
     def generator():
         # leitura incremental: espera conteúdo ser criado e continua lendo enquanto o job está ativo
         last_pos = 0
@@ -131,7 +191,14 @@ def stream_job(job_id: str):
 # - is_job_running(job_id) -> bool  (pode checar arquivos lock/status)
 ```
 
-**Notas**: preferir BackgroundTasks ou uma fila (Celery/RQ) para jobs de longa duração; streaming NDJSON melhora UX, mas precisa de coordenação com o front-end para lidar com reconexões e parcialidade.
+**Notas de segurança**:
+- O endpoint `/upload` aceita arquivos e retorna um `upload_id` opaco (UUID), evitando que o cliente especifique caminhos arbitrários.
+- `validate_job_id()` restringe `job_id` a caracteres alfanuméricos seguros, prevenindo sequências como `../`.
+- `get_upload_path()` mapeia IDs opacos para caminhos reais, impedindo path traversal no parâmetro `upload_id`.
+- Validação com `resolve()` e `is_relative_to()` garante que caminhos construídos permanecem dentro dos diretórios permitidos (`JOB_DIR`).
+- Em produção, substituir `_known_uploads` (dicionário em memória) por banco de dados persistente.
+
+**Notas de implementação**: preferir BackgroundTasks ou uma fila (Celery/RQ) para jobs de longa duração; streaming NDJSON melhora UX, mas precisa de coordenação com o front-end para lidar com reconexões e parcialidade.
 ```
 
 5) app/utils/llm_parsing.py
