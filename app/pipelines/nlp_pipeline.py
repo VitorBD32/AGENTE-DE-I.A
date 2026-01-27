@@ -3,6 +3,7 @@ import re
 import os
 import hashlib
 import atexit
+import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -13,6 +14,7 @@ _model_manager = None
 _llm_cache = {}
 _llm_shelf = None
 _atexit_registered = False
+_shelf_lock = threading.Lock()
 # Optional persistent cache path via env var LLM_CACHE_PATH or LLM_CACHE_FILE
 _llm_cache_path = os.environ.get('LLM_CACHE_PATH') or os.environ.get('LLM_CACHE_FILE')
 
@@ -39,10 +41,11 @@ def _ensure_shelf():
         _llm_shelf = shelve.open(_llm_cache_path)
         for k in _llm_shelf:
             _llm_cache[k] = _llm_shelf[k]
-        # Register cleanup handler only once to ensure shelf is properly closed
-        if not _atexit_registered:
-            atexit.register(_close_shelf)
-            _atexit_registered = True
+        # Register cleanup handler only once to ensure shelf is properly closed (thread-safe)
+        with _shelf_lock:
+            if not _atexit_registered:
+                atexit.register(_close_shelf)
+                _atexit_registered = True
     except Exception:
         _llm_shelf = None
 
