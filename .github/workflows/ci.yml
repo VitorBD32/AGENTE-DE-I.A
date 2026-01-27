@@ -78,12 +78,9 @@ jobs:
           echo "Attempting to install reportlab and generate layout fixture (optional)."
           # Try installing reportlab; don't fail the job if it can't be installed
           python -m pip install reportlab || echo "reportlab install failed; skipping layout fixture generation"
-          # Attempt to run the script that generates tests/fixtures/layout_sample.pdf
-          if [ -f tests/scripts/create_layout_pdf.py ]; then
-            python tests/scripts/create_layout_pdf.py || echo "layout generation failed; tests will skip if fixture missing"
-          else
-            echo "layout fixture script not found; skipping"
-          fi
+          # Attempt to run the script that generates tests/fixtures/layout_sample.pdf, in a shell-agnostic way
+          python -c "import pathlib, subprocess, sys; script = pathlib.Path('tests/scripts/create_layout_pdf.py'); \
+print('layout fixture script not found; skipping') if not script.is_file() else (subprocess.call([sys.executable, str(script)]) or print('layout generation failed; tests will skip if fixture missing'))"
 
       - name: Run tests
         run: |
