@@ -13,8 +13,26 @@ _llm_cache = {}
 _llm_shelf = None
 # Optional persistent cache path via env var LLM_CACHE_PATH or LLM_CACHE_FILE
 _llm_cache_path = os.environ.get('LLM_CACHE_PATH') or os.environ.get('LLM_CACHE_FILE')
-if _llm_cache_path:
+
+
+def _ensure_shelf():
+    """Initialize the persistent shelf lazily using current env vars.
+    This checks for LLM_CACHE_PATH/LLM_CACHE_FILE at call time so tests that
+    set the environment dynamically will work.
+    """
+    global _llm_shelf, _llm_cache_path
+    if _llm_shelf is not None:
+        return
+    # Re-read env var at call-time to support dynamic setting in tests
+    path = os.environ.get('LLM_CACHE_PATH') or os.environ.get('LLM_CACHE_FILE')
+    if not path:
+        return
+    _llm_cache_path = path
     try:
+        # Ensure parent dir exists
+        parent = os.path.dirname(str(_llm_cache_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         import shelve
         _llm_shelf = shelve.open(_llm_cache_path)
         for k in _llm_shelf:
@@ -24,10 +42,12 @@ if _llm_cache_path:
 
 
 def _llm_cache_get(key):
+    _ensure_shelf()
     return _llm_cache.get(key)
 
 
 def _llm_cache_set(key, value):
+    _ensure_shelf()
     _llm_cache[key] = value
     try:
         if _llm_shelf is not None:

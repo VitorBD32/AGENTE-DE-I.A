@@ -1,6 +1,8 @@
 {
   "document_id": "doc_001",
   "title": "sample.pdf",
+  "source_file": null,
+  "processing_date": "2026-01-26T18:25:01.993014",
   "metadata": {
     "source": "tests/fixtures/sample.pdf"
   },
@@ -8,49 +10,58 @@
     {
       "id": "sec_0",
       "title": "Seção sec_0",
-      "page_range": "",
-      "summary": "Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets:\n\nIntrodução\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nMais texto com detalhes sobre treinamento e avaliação.\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de máquina, redes neurais, clas\nSegunda seção\nEste é um PDF de teste. Contém conceitos importantes: aprendizado de",
+      "page_range": null,
+      "summary": "resumo em 30 palavras",
       "concepts": [
-        "mais",
-        "texto",
-        "detalhes",
-        "treinamento",
-        "avaliação"
+        {
+          "id": "c_0_5190",
+          "name": "conceito1",
+          "definition": null,
+          "related_terms": [],
+          "importance_score": null
+        },
+        {
+          "id": "c_1_8496",
+          "name": "conceito2",
+          "definition": null,
+          "related_terms": [],
+          "importance_score": null
+        },
+        {
+          "id": "c_2_9417",
+          "name": "conceito3",
+          "definition": null,
+          "related_terms": [],
+          "importance_score": null
+        }
       ],
+      "learning_objectives": [],
       "mobile_cards": [
         {
-          "title": "mais",
-          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: maiso de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciud"
-        },
-        {
-          "title": "texto",
-          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: texto de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad"
-        },
-        {
-          "title": "detalhes",
-          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: detalhes de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad"
-        },
-        {
-          "title": "treinamento",
-          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: treinamento de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad de la ciudad"
-        },
-        {
-          "title": "avaliação",
-          "content": "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: avaliação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação de la cadação"
+          "id": "card_1769462701.993014",
+          "title": "título",
+          "content": "conteúdo",
+          "type": "concept",
+          "concepts": []
         }
       ],
       "quizzes": [
         {
-          "question": "Pergunta",
-          "type": "multiple_choice",
-          "options": [
-            "A",
-            "B"
-          ],
-          "answer": "A",
-          "justification": ""
+          "id": "quiz_1769462701.993014",
+          "question": "{'q': 'pergunta', 'a': 'resposta'}",
+          "type": "generated",
+          "options": [],
+          "correct_answer": "",
+          "justification": "",
+          "difficulty": null,
+          "concepts_tested": []
         }
-      ]
+      ],
+      "dates": [],
+      "processed_content": null,
+      "word_count": null
     }
-  ]
+  ],
+  "global_concepts": [],
+  "total_pages": null
 }
