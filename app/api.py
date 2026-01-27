@@ -7,6 +7,7 @@ from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
 from app.pipelines.nlp_pipeline import segment_text, extract_concepts, summarize_section, generate_cards, generate_structured_questions, segment_text_from_blocks, postprocess_text, extract_dates, process_section_batch
 from app.models.schema import Document, Section, MobileCard, Quiz, Concept
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,31 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, gro
             pages = doc_blocks.get('pages', [])
             sections_data = segment_text_from_blocks(pages)
         else:
-            text = extract_text_from_pdf(tmp_path)
+            # pass fast flag into extractor to skip OCR when requested
+            text = extract_text_from_pdf(tmp_path, fast=fast)
             sections_data = segment_text(text)
 
+
+@app.post("/ingest/extract")
+async def extract_only(file: UploadFile = File(...), fast: bool = False, use_cache: bool = False):
+    """Endpoint para extrair texto do PDF rapidamente e retornar o caminho do cache e tempo de execução.
+
+    - fast: pula OCR e extrações de imagem
+    - use_cache: se True, permite retornar de cache quando disponível (padrão False para medir tempo real)
+    """
+    if not file.filename.lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail="Apenas arquivos PDF são suportados")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = os.path.join(tmpdir, file.filename)
+        with open(tmp_path, "wb") as f:
+            content = await file.read()
+            f.write(content)
+
+        start = time.time()
+        cache_path = extract_text_from_pdf(tmp_path, use_cache=use_cache, fast=fast, return_cache_path=True)
+        duration = time.time() - start
+
+    return JSONResponse(content={"status": "extracted", "cache_path": cache_path, "duration_seconds": duration, "fast": fast})
     sections = []
     try:
         for sec in sections_data:
