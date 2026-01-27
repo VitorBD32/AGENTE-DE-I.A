@@ -92,7 +92,7 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, gro
             if isinstance(page_range, list):
                 try:
                     page_range = [int(page_range[0]), int(page_range[-1])]
-                except Exception:
+                except (ValueError, TypeError, IndexError):
                     page_range = None
             else:
                 page_range = None
