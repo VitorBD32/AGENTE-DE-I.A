@@ -68,7 +68,7 @@ A seguir um exemplo completo e prático que demonstra como **1)** aceitar o uplo
 ```py
 # app/api_jobs.py  (exemplo)
 import json, time, os
-from fastapi import FastAPI, BackgroundTasks
+from fastapi import FastAPI, BackgroundTasks, HTTPException
 from pathlib import Path
 
 app = FastAPI()
