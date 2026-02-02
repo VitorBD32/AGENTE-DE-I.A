@@ -1,0 +1,29 @@
+from setuptools import setup, find_packages
+
+setup(
+    name="agente-de-ia",
+    version="0.1.0",
+    packages=find_packages(),
+    install_requires=[
+        "pdfplumber",
+        "pymupdf",
+        "pytesseract",
+        "pillow",
+        "sentence-transformers",
+        "transformers[torch]==4.*",
+        "faiss-cpu",
+        "fastapi",
+        "uvicorn",
+        "pydantic",
+        "huggingface_hub",
+        "pytest",
+        "python-multipart",
+        "httpx",
+        "detect-secrets",
+        "bandit",
+        "pip-audit",
+        "pre-commit",
+        "httpx",
+        "llama-cpp-python"
+    ],
+)

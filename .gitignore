@@ -1,5 +1,6 @@
 __pycache__/
 .venv/
+.venv_new/
 *.pyc
 *.pyo
 *.pyd
