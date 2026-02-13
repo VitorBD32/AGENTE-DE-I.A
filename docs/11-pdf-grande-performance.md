@@ -68,7 +68,7 @@ A seguir um exemplo completo e prático que demonstra como **1)** aceitar o uplo
 ```py
 # app/api_jobs.py  (exemplo)
 import json, time, os
-from fastapi import FastAPI, BackgroundTasks
+from fastapi import FastAPI, BackgroundTasks, HTTPException
 from pathlib import Path
 
 app = FastAPI()
@@ -86,12 +86,16 @@ def run_pipeline_and_write_ndjson(tmp_path: str, out_file: str, structured: bool
 
 @app.post('/ingest')
 async def ingest_pdf(background_tasks: BackgroundTasks, file_path: str, structured: bool = True, fast: bool = False):
+    # SECURITY WARNING: This example does not validate file_path. In production,
+    # only accept upload IDs and map them to server-controlled paths to prevent path traversal.
+    
     # verificações rápidas: page_count, size
     if os.path.getsize(file_path) > 200 * 1024 * 1024:  # exemplo: 200MB
-        return {'status':'rejected', 'reason': 'file too large, try --fast or split the file'}, 413
+        raise HTTPException(status_code=413, detail='file too large, try --fast or split the file')
 
     job_id = f"job-{int(time.time())}"
     out_file = str(JOB_DIR / f"{job_id}.ndjson")
+    # SECURITY WARNING: Validate job_id in production to prevent path traversal
     # iniciar o job em background (persistente entre requests)
     background_tasks.add_task(run_pipeline_and_write_ndjson, file_path, out_file, structured, fast)
     return {'status':'accepted', 'job': job_id, 'results_path': out_file}
@@ -99,12 +103,14 @@ async def ingest_pdf(background_tasks: BackgroundTasks, file_path: str, structur
 
 @app.get('/ingest/status/{job_id}')
 def job_status(job_id: str):
+    # SECURITY WARNING: Validate job_id against allowlist to prevent path traversal
     f = JOB_DIR / f"{job_id}.ndjson"
     return {'exists': f.exists(), 'path': str(f)}
 
 
 @app.get('/ingest/stream/{job_id}')
 def stream_job(job_id: str):
+    # SECURITY WARNING: Validate job_id against allowlist to prevent path traversal
     file_path = JOB_DIR / f"{job_id}.ndjson"
     def generator():
         # leitura incremental: espera conteúdo ser criado e continua lendo enquanto o job está ativo
@@ -279,4 +285,7 @@ def chunk_pages(doc, chunk_size=10):
 
 ---
 
-Próximos passos: considerar (a) aplicar as alterações mínimas de código sugeridas (background task + variável de ambiente `PDF_DPI`), ou (b) criar um exemplo de endpoint de streaming/NDJSON para integrar ao front-end.
+## Próximas etapas recomendadas
+
+- Aplicar background tasks com variável de ambiente `PDF_DPI` para controle dinâmico de resolução
+- Implementar endpoints de streaming/NDJSON para integração progressiva com o front-end
