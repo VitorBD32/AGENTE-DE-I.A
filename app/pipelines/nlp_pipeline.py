@@ -3,6 +3,7 @@ import re
 import os
 import hashlib
 import atexit
+import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -12,6 +13,8 @@ _model_manager = None
 # simple in-memory cache for LLM responses (key: hash of prompt)
 _llm_cache = {}
 _llm_shelf = None
+_atexit_registered = False
+_shelf_lock = threading.Lock()
 # Optional persistent cache path via env var LLM_CACHE_PATH or LLM_CACHE_FILE
 _llm_cache_path = os.environ.get('LLM_CACHE_PATH') or os.environ.get('LLM_CACHE_FILE')
 
@@ -21,7 +24,7 @@ def _ensure_shelf():
     This checks for LLM_CACHE_PATH/LLM_CACHE_FILE at call time so tests that
     set the environment dynamically will work.
     """
-    global _llm_shelf, _llm_cache_path
+    global _llm_shelf, _llm_cache_path, _atexit_registered
     if _llm_shelf is not None:
         return
     # Re-read env var at call-time to support dynamic setting in tests
@@ -38,8 +41,11 @@ def _ensure_shelf():
         _llm_shelf = shelve.open(_llm_cache_path)
         for k in _llm_shelf:
             _llm_cache[k] = _llm_shelf[k]
-        # Register cleanup handler to ensure shelf is properly closed
-        atexit.register(_close_shelf)
+        # Register cleanup handler only once to ensure shelf is properly closed (thread-safe)
+        with _shelf_lock:
+            if not _atexit_registered:
+                atexit.register(_close_shelf)
+                _atexit_registered = True
     except Exception:
         _llm_shelf = None
 
@@ -51,6 +57,7 @@ def _close_shelf():
         try:
             _llm_shelf.close()
         except Exception:
+            # Suppress any exceptions during shutdown to avoid error messages
             pass
         finally:
             _llm_shelf = None

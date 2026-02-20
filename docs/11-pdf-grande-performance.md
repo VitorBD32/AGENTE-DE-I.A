@@ -156,6 +156,7 @@ async def ingest_pdf(background_tasks: BackgroundTasks, upload_id: str, structur
     
     job_id = str(uuid.uuid4())
     out_file = str(JOB_DIR / f"{job_id}.ndjson")
+    # SECURITY WARNING: Validate job_id in production to prevent path traversal
     # iniciar o job em background (persistente entre requests)
     background_tasks.add_task(run_pipeline_and_write_ndjson, str(file_path), out_file, structured, fast)
     return {'status':'accepted', 'job': job_id, 'results_path': out_file}
@@ -256,7 +257,92 @@ python -m app.main ingest large.pdf --fast
 5. Uso de modelos locais rápidos
    - Quando possível, usar `gguf` + `llama-cpp-python` (ModelManager já tem um hook) para reduzir latência; ou usar prompts agrupados para reduzir chamadas.
 
+---
+
+## Estratégias práticas e verificações rápidas ✅
+
+Se um PDF demora muito para começar o processamento (> 1 min), siga esta lista curta e rápida para identificar e mitigar o problema imediatamente:
+
+1. Verificar se a etapa lenta é: upload -> extração (PDF) -> OCR -> LLM / embeddings. Ative logs (`LOG_LEVEL=DEBUG`) e rode um benchmark local com `scripts/measure_pipeline.py`.
+2. Tentar o modo rápido: `python -m app.main ingest arquivo.pdf --fast` para validar se o gargalo é OCR/LLM. Se isso acelerar, foque em seleção de OCR / batching de LLM.
+3. Conferir se o projeto está carregando modelos grandes no início (warmup) — modelos GGUF/llama-cpp podem demorar no primeiro carregamento. Use script `scripts/test_gguf_and_warmup.py` ou um endpoint de warm-up.
+4. Checar se o PDF é "born-digital" (texto extraível) ou "scanned" (imagens). Se for born-digital, **pule OCR** completamente — é a otimização de maior impacto.
+
+### Detecção automática (born-digital x scanned)
+
+Implementar uma verificação simples por página: se `page.get_text("text")` retorna texto significativo, não rodar OCR; caso contrário, rodar OCR apenas nessa página. Exemplo:
+
+```py
+# heurística simples
+text = page.get_text('text') or ''
+if len(text.strip()) > 80:
+    # born-digital: usar texto extraído diretamente
+    page_text = text
+else:
+    # scanned: colocar na fila de OCR (com DPI reduzido)
+    page_text = ocr_page(page_image, dpi=PDF_DPI)
+```
+
+Essa mudança normalmente reduz o tempo do pipeline em ordens de grandeza para livros com muitas páginas textuais.
+
+### OCR seletivo e DPI reduzido
+
+- Só rode OCR em páginas sem texto extraível. Use `PDF_DPI=100` ou `72` para páginas que só precisam de OCR; em casos críticos, 150 DPI costuma equilibrar velocidade x qualidade.
+- Faça OCR em paralelo com **ProcessPoolExecutor** limitado para CPU-bound tasks (`max_workers = min(4, cpu_count())`).
+
+Exemplo (esqueleto):
+
+```py
+from concurrent.futures import ProcessPoolExecutor, as_completed
+with ProcessPoolExecutor(max_workers=PDF_WORKERS) as ex:
+    futures = {ex.submit(ocr_page, page_image, PDF_DPI): page_num for page_num, page_image in pages_to_ocr}
+    for fut in as_completed(futures):
+        text = fut.result()
+        yield {'page': futures[fut], 'text': text}
+```
+
+### Chunking / streaming incremental
+
+- Não carregue todo o JSON em memória. Processe o PDF em *chunks* (ex.: 5–20 páginas) e escreva resultados em NDJSON incrementalmente para um arquivo temporário (`outputs/jobs/<job>.ndjson`).
+- Exponha `StreamingResponse` no endpoint para enviar cada item assim que estiver pronto (melhora UX e reduz memória do servidor).
+
+Código de amostra (chunk generator):
+
+```py
+def chunk_pages(doc, chunk_size=10):
+    for i in range(0, doc.page_count, chunk_size):
+        yield list(range(i, min(i+chunk_size, doc.page_count)))
+```
+
+### LLM: batching e desacoplamento
+
+- Agrupe várias seções em um único prompt para reduzir chamadas ao LLM quando possível (`LLM_BATCH_SIZE=8` por exemplo).
+- Ofereça `--no-llm` para rodar extração e indexação apenas (ótimo para ingestão inicial). Execute enriquecer/embeddings depois em jobs separados.
+
+### Profiling e debugging (medir onde está o tempo)
+
+- Instruções rápidas:
+  - Rode `scripts/benchmark_large_pdf.py --mode fast|no-llm|grouped` e compare tempos.
+  - Habilite `LOG_LEVEL=DEBUG` e adicione logs com timestamps nas funções chave: `extract_text_from_pdf`, `ingest_pdf_structured`, `nlp_pipeline.process_section_batch`.
+  - Use `cProfile` / `pyinstrument` para investigar hotspots.
+  - Meça memória com `psutil` ou `tracemalloc` (útil para identificar picos quando se cria grandes estruturas JSON).
+
+### Splitting de PDF como fallback
+
+- Se não for possível processar o arquivo inteiro de uma vez, ofereça uma ferramenta para dividir o PDF (`scripts/create_large_pdf.py` é um utilitário de exemplo). Para divisão de produção, prefira `qpdf`/`pdftk` ou PyMuPDF.
+
+### Exemplo de checklist curto (para quando o processamento ficar preso):
+
+1. Verificar logs; ativar DEBUG.
+2. Rodar `python -m app.main ingest file.pdf --fast` — se rápido, habilitar estratégias seletivas (OCR somente quando necessário).
+3. Rodar benchmark `scripts/benchmark_large_pdf.py` para comparar modos.
+4. Se for LLM a causa, execute com `--no-llm` e processe enriquecimento em job separado.
+5. Considere aumentar o tempo de resposta do cliente usando `StreamingResponse` e NDJSON.
+
 ## Testes e medição
+
+- Use `scripts/benchmark_large_pdf.py` para testar modos diferentes (fast / no-llm / grouped).
+- Meça tempo e memória com `Measure-Command` (PowerShell) ou `time` (bash).
 
 - Use `scripts/benchmark_large_pdf.py` para testar modos diferentes (fast / no-llm / grouped).
 - Meça tempo e memória com `Measure-Command` (PowerShell) ou `time` (bash).
@@ -271,4 +357,7 @@ python -m app.main ingest large.pdf --fast
 
 ---
 
-Se desejar, posso: (a) aplicar automaticamente as alterações mínimas de código sugeridas (background task + PDF_DPI env var), ou (b) criar um exemplo de endpoint de streaming/NDJSON para integrar ao front-end. Informe qual ação preferida.
+## Próximas etapas recomendadas
+
+- Aplicar background tasks com variável de ambiente `PDF_DPI` para controle dinâmico de resolução
+- Implementar endpoints de streaming/NDJSON para integração progressiva com o front-end
