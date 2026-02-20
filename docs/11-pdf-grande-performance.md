@@ -67,13 +67,18 @@ A seguir um exemplo completo e prático que demonstra como **1)** aceitar o uplo
 
 ```py
 # app/api_jobs.py  (exemplo)
-import json, time, os
-from fastapi import FastAPI, BackgroundTasks, HTTPException
+import json, time, os, uuid, re
+from fastapi import FastAPI, BackgroundTasks, UploadFile, File, HTTPException
 from pathlib import Path
 
 app = FastAPI()
 JOB_DIR = Path('outputs/jobs')
+UPLOAD_DIR = Path('outputs/uploads')
 JOB_DIR.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+# Rastreamento de uploads conhecidos (em produção, use banco de dados)
+_known_uploads = {}
 
 
 def run_pipeline_and_write_ndjson(tmp_path: str, out_file: str, structured: bool, fast: bool):
@@ -84,34 +89,90 @@ def run_pipeline_and_write_ndjson(tmp_path: str, out_file: str, structured: bool
             f.write(json.dumps(item, ensure_ascii=False) + '\n')
 
 
-@app.post('/ingest')
-async def ingest_pdf(background_tasks: BackgroundTasks, file_path: str, structured: bool = True, fast: bool = False):
-    # SECURITY WARNING: This example does not validate file_path. In production,
-    # only accept upload IDs and map them to server-controlled paths to prevent path traversal.
-    
-    # verificações rápidas: page_count, size
-    if os.path.getsize(file_path) > 200 * 1024 * 1024:  # exemplo: 200MB
-        raise HTTPException(status_code=413, detail='file too large, try --fast or split the file')
+def validate_job_id(job_id: str) -> str:
+    """Valida job_id para prevenir path traversal. Retorna job_id normalizado."""
+    # Aceita apenas caracteres alfanuméricos, hífens e underscores
+    if not re.match(r'^[a-zA-Z0-9_-]+$', job_id):
+        raise HTTPException(status_code=400, detail='Invalid job_id format')
+    return job_id
 
-    job_id = f"job-{int(time.time())}"
+
+def get_validated_job_path(job_id: str) -> Path:
+    """Valida job_id e retorna caminho seguro do arquivo, prevenindo path traversal."""
+    job_id = validate_job_id(job_id)
+    file_path = JOB_DIR / f"{job_id}.ndjson"
+    # Resolve e verifica que o caminho está dentro de JOB_DIR
+    try:
+        resolved = file_path.resolve()
+        if not resolved.is_relative_to(JOB_DIR.resolve()):
+            raise HTTPException(status_code=400, detail='Invalid job_id')
+    except (ValueError, OSError):
+        raise HTTPException(status_code=400, detail='Invalid job_id')
+    return file_path
+
+
+def get_upload_path(upload_id: str) -> Path:
+    """Mapeia upload_id opaco para caminho real do arquivo, prevenindo path traversal."""
+    if upload_id not in _known_uploads:
+        raise HTTPException(status_code=404, detail='Upload not found')
+    return _known_uploads[upload_id]
+
+
+@app.post('/upload')
+async def upload_pdf(file: UploadFile = File(...)):
+    """Upload seguro de PDF, retorna upload_id opaco."""
+    if not file.filename.lower().endswith('.pdf'):
+        raise HTTPException(status_code=400, detail='Only PDF files allowed')
+    
+    # Gerar ID opaco para o upload
+    upload_id = str(uuid.uuid4())
+    file_path = UPLOAD_DIR / f"{upload_id}.pdf"
+    
+    # Salvar arquivo no diretório controlado com validação de tamanho em streaming
+    size = 0
+    max_size = 200 * 1024 * 1024  # 200MB
+    try:
+        with open(file_path, 'wb') as f:
+            while chunk := await file.read(1024 * 1024):  # lê em chunks de 1MB
+                size += len(chunk)
+                if size > max_size:
+                    raise HTTPException(status_code=413, detail='File too large, try --fast or split the file')
+                f.write(chunk)
+    except HTTPException:
+        # Limpa arquivo se exceder tamanho
+        if file_path.exists():
+            file_path.unlink()
+        raise
+    
+    # Registrar upload conhecido
+    _known_uploads[upload_id] = file_path
+    return {'upload_id': upload_id, 'filename': file.filename}
+
+
+@app.post('/ingest')
+async def ingest_pdf(background_tasks: BackgroundTasks, upload_id: str, structured: bool = True, fast: bool = False):
+    # Mapeia upload_id para caminho seguro (previne path traversal)
+    file_path = get_upload_path(upload_id)
+    
+    job_id = str(uuid.uuid4())
     out_file = str(JOB_DIR / f"{job_id}.ndjson")
     # SECURITY WARNING: Validate job_id in production to prevent path traversal
     # iniciar o job em background (persistente entre requests)
-    background_tasks.add_task(run_pipeline_and_write_ndjson, file_path, out_file, structured, fast)
+    background_tasks.add_task(run_pipeline_and_write_ndjson, str(file_path), out_file, structured, fast)
     return {'status':'accepted', 'job': job_id, 'results_path': out_file}
 
 
 @app.get('/ingest/status/{job_id}')
 def job_status(job_id: str):
-    # SECURITY WARNING: Validate job_id against allowlist to prevent path traversal
-    f = JOB_DIR / f"{job_id}.ndjson"
+    # Valida job_id e obtém caminho seguro (previne path traversal)
+    f = get_validated_job_path(job_id)
     return {'exists': f.exists(), 'path': str(f)}
 
 
 @app.get('/ingest/stream/{job_id}')
 def stream_job(job_id: str):
-    # SECURITY WARNING: Validate job_id against allowlist to prevent path traversal
-    file_path = JOB_DIR / f"{job_id}.ndjson"
+    # Valida job_id e obtém caminho seguro (previne path traversal)
+    file_path = get_validated_job_path(job_id)
     def generator():
         # leitura incremental: espera conteúdo ser criado e continua lendo enquanto o job está ativo
         last_pos = 0
@@ -137,7 +198,18 @@ def stream_job(job_id: str):
 # - is_job_running(job_id) -> bool  (pode checar arquivos lock/status)
 ```
 
-**Notas**: preferir BackgroundTasks ou uma fila (Celery/RQ) para jobs de longa duração; streaming NDJSON melhora UX, mas precisa de coordenação com o front-end para lidar com reconexões e parcialidade.
+**Notas de segurança**:
+- O endpoint `/upload` aceita arquivos e retorna um `upload_id` opaco (UUID), evitando que o cliente especifique caminhos arbitrários.
+- Upload com validação de tamanho em streaming previne ataques de negação de serviço (DoS) por consumo excessivo de memória.
+- `validate_job_id()` restringe `job_id` a caracteres alfanuméricos seguros, prevenindo sequências como `../`.
+- `get_upload_path()` mapeia IDs opacos para caminhos reais, impedindo path traversal no parâmetro `upload_id`.
+- `get_validated_job_path()` centraliza validação de caminhos, garantindo que permanecem dentro de `JOB_DIR`.
+- Validação case-insensitive de extensão `.pdf` previne bypass com variações de capitalização.
+- Em produção, substituir `_known_uploads` (dicionário em memória) por banco de dados persistente e adicionar limpeza de arquivos órfãos.
+- Requer Python 3.9+ para `Path.is_relative_to()`.
+
+**Notas de implementação**: preferir BackgroundTasks ou uma fila (Celery/RQ) para jobs de longa duração; streaming NDJSON melhora UX, mas precisa de coordenação com o front-end para lidar com reconexões e parcialidade.
+
 5) app/utils/llm_parsing.py
 - Por que: caching LLM e embeddings estão aqui; o arquivo já tem suporte a shelf persistente via `LLM_CACHE_PATH`.
 - O que mudar:
