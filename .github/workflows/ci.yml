@@ -45,10 +45,36 @@ jobs:
       - name: Set PYTHONPATH
         run: echo "PYTHONPATH=${{ github.workspace }}" >> $GITHUB_ENV
 
-      - name: Dependency scan (pip-audit)
+      - name: Build wheel and upload artifact
         run: |
-          python -m pip install pip-audit
-          python -m pip_audit
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install build
+          python -m pip wheel . -w dist
+      - name: Publish wheel to TestPyPI (optional)
+        if: always()
+        env:
+          TEST_PYPI_API_TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
+          TEST_PYPI_USERNAME: ${{ secrets.TEST_PYPI_USERNAME }}
+          TEST_PYPI_PASSWORD: ${{ secrets.TEST_PYPI_PASSWORD }}
+        run: |
+          python -m pip install --upgrade pip twine
+          # support API token (__token__) or username/password
+          if [ -n "$TEST_PYPI_API_TOKEN" ]; then
+            python -m twine upload --repository-url https://test.pypi.org/legacy/ -u __token__ -p "$TEST_PYPI_API_TOKEN" dist/* || true
+          elif [ -n "$TEST_PYPI_USERNAME" ]; then
+            python -m twine upload --repository-url https://test.pypi.org/legacy/ -u "$TEST_PYPI_USERNAME" -p "$TEST_PYPI_PASSWORD" dist/* || true
+          else
+            echo "No TestPyPI credentials provided, skipping publish"
+          fi
+      - name: Upload package wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: agente-de-ia-wheel
+          path: dist/*.whl
+
+      - name: Audit package and other dependencies
+        run: |
+          python scripts/ci_audit.py
 
       - name: Secret scan (detect-secrets)
         run: |
