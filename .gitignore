@@ -1,3 +1,8 @@
+# build artefacts
+/build/
+/dist/
+*.egg-info/
+*.whl
 __pycache__/
 .venv/
 .venv_new/
