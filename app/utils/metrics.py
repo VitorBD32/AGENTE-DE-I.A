@@ -39,15 +39,15 @@ def report() -> Dict[str, Dict[str, float]]:
 
 
 def get_token_report() -> Dict[str, int]:
-    """Return a snapshot of accumulated token counts."""
+    """Retorna um snapshot dos contadores de tokens acumulados."""
     with _token_lock:
         return dict(_token_usage)
 
 
 def get_metrics() -> Dict[str, Any]:
-    """Return combined timing and token metrics for API exposure."""
+    """Retorna métricas combinadas de tempo e uso de tokens para exposição via API."""
     token_data = get_token_report()
-    # Cost-comparison helper (rough estimate: GPT-4o ≈ $5/1M input + $15/1M output tokens)
+    # Helper de comparação de custo (estimativa aproximada: GPT-4o ≈ $5/1M tokens de entrada + $15/1M tokens de saída)
     total_in = token_data.get("total_tokens_in", 0)
     total_out = token_data.get("total_tokens_out", 0)
     estimated_gpt4o_cost_usd = round((total_in * 5 + total_out * 15) / 1_000_000, 6)
