@@ -13,7 +13,7 @@ from app.pipelines.nlp_pipeline import (
     generate_structured_questions,
 )
 from app.models.schema import Document, Section, MobileCard, Quiz, Concept
-from app.utils.metrics import record_time
+from app.utils.metrics import record_time, get_token_report
 
 
 def _normalize_page_range(raw_page_range: Optional[Any]) -> Optional[List[int]]:
@@ -155,6 +155,9 @@ def process_pdf_to_document(
         ))
         record_time("section_total", time.perf_counter() - section_start)
 
+    # Print de  token acumulado usado durante esta execução do pipeline
+    token_snapshot = get_token_report()
+
     doc = Document(
         document_id=f'doc_{abs(hash(pdf_path)) % 100000}',
         title=os.path.basename(pdf_path),
@@ -164,6 +167,12 @@ def process_pdf_to_document(
             'fast': fast,
             'grouped': grouped,
             'no_llm': no_llm,
+            'token_usage': {
+                'total_tokens_in': token_snapshot.get('total_tokens_in', 0),
+                'total_tokens_out': token_snapshot.get('total_tokens_out', 0),
+                'total_tokens': token_snapshot.get('total_tokens', 0),
+                'llm_calls': token_snapshot.get('llm_calls', 0),
+            },
         },
         sections=sections,
     )

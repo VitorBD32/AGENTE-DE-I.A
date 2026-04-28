@@ -6,6 +6,7 @@ import json
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.nlp_pipeline import process_section_batch
 from app.models.schema import Question
+from app.utils.metrics import get_metrics, reset as reset_metrics
 import logging
 import time
 import uuid
@@ -65,6 +66,15 @@ async def _save_upload_file(upload: UploadFile, target_path: str) -> None:
 @app.get("/")
 def root():
     return RedirectResponse(url="/docs")
+
+
+@app.get("/metrics")
+def get_agent_metrics(reset: bool = False):
+    """Endpoint para obter métricas atuais do agente, com opção de resetar após leitura."""
+    data = get_metrics()
+    if reset:
+        reset_metrics()
+    return JSONResponse(content=data)
 
 @app.post("/ingest")
 async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, grouped: bool = False, fast: bool = False):
