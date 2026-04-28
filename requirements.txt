@@ -12,6 +12,8 @@ huggingface_hub
 pytest
 python-multipart
 httpx
+requests
+streamlit
 detect-secrets
 bandit
 pip-audit

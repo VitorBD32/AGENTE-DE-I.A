@@ -102,8 +102,8 @@ def get_model_manager():
         _model_manager = ModelManager(gguf_path=gguf_path, hf_model='distilgpt2')
     return _model_manager
 
-def truncate_text(text: str, max_chars: int = 1000) -> str:
-    """Truncate text to max_chars to avoid model context limits (distilgpt2 ~1024 tokens)."""
+def truncate_text(text: str, max_chars: int = 2000) -> str:
+    """Truncate text to max_chars to avoid model context limits."""
     if len(text) <= max_chars:
         return text
     return text[:max_chars].rsplit(' ', 1)[0] + '...'  # cut at word boundary
@@ -359,7 +359,7 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
     """Process entire section in one LLM call for speed.
     Returns: {summary, concepts, questions, cards}
     """
-    truncated_text = truncate_text(section_text, max_chars=600 if fast_mode else 500)
+    truncated_text = truncate_text(section_text, max_chars=1000 if fast_mode else 2000)
     
     # Grouped prompt for all outputs at once
     prompt = (
@@ -406,7 +406,7 @@ def generate_structured_questions(section_text: str) -> List[dict]:
 
     Returns questions with proper validation and fallback generation.
     """
-    truncated_text = truncate_text(section_text, max_chars=800)
+    truncated_text = truncate_text(section_text, max_chars=2000)
 
     # Extract key concepts first for better question targeting
     concepts = extract_concepts(section_text, top_k=4, fast=True)
@@ -428,16 +428,30 @@ def generate_structured_questions(section_text: str) -> List[dict]:
         f"Texto:\n{truncated_text}"
     )
 
-    prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
-    cached = _llm_cache_get(prompt_hash)
-    if cached is not None:
-        raw = cached
-    else:
-        mm = get_model_manager()
-        raw = mm.generate(prompt, max_tokens=600)
-        _llm_cache_set(prompt_hash, raw)
+    mm = get_model_manager()
+    parsed = None
+    working_prompt = prompt
+    for attempt in range(2):
+        prompt_hash = hashlib.md5(working_prompt.encode()).hexdigest()
+        cached = _llm_cache_get(prompt_hash)
+        if cached is not None:
+            raw = cached
+        else:
+            raw = mm.generate(working_prompt, max_tokens=800)
+            _llm_cache_set(prompt_hash, raw)
 
-    parsed = extract_first_json_object(raw)
+        parsed = extract_first_json_object(raw)
+        if isinstance(parsed, dict) and 'questions' in parsed and isinstance(parsed.get('questions'), list):
+            if len(parsed.get('questions', [])) >= 2:
+                break
+
+        if attempt == 0:
+            working_prompt = (
+                "ATENÇÃO: Sua resposta anterior não era JSON válido. "
+                "Responda APENAS com JSON válido, sem markdown e sem texto adicional.\n\n"
+                + prompt
+            )
+
     if isinstance(parsed, dict) and 'questions' in parsed:
         questions = parsed['questions']
         valid_questions = []

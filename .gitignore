@@ -23,3 +23,7 @@ models/
 outputs/
 tests/fixtures/
 *.gguf
+
+# Environment files
+.env
+.env.*
