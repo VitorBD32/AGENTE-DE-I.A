@@ -1,0 +1,126 @@
+from datetime import datetime
+from sqlalchemy import Column, String, DateTime, JSON, Enum, ForeignKey, Integer
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import relationship
+import enum
+import uuid
+
+Base = declarative_base()
+
+class JobStatusEnum(str, enum.Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+class Job(Base):
+    """Modelo para armazenar jobs de processamento de PDF."""
+    __tablename__ = "jobs"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    status = Column(String, default=JobStatusEnum.PENDING.value)
+    prompt = Column(String, nullable=True)
+    path = Column(String, nullable=False)
+    structured = Column(Integer, default=0)  # 0=false, 1=true
+    fast = Column(Integer, default=0)
+    no_llm = Column(Integer, default=0)
+    result_url = Column(String, nullable=True)
+    error = Column(String, nullable=True)
+    
+    # Metadados do processamento
+    processing_metadata = Column(JSON, nullable=True)  # {token_usage, timing, backend, etc}
+    
+    # Rastreamento temporal
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # Relacionamento com documentos
+    documents = relationship("Document", back_populates="job")
+    
+    def to_dict(self):
+        return {
+            "job_id": self.id,
+            "status": self.status,
+            "prompt": self.prompt,
+            "path": self.path,
+            "result_url": self.result_url,
+            "error": self.error,
+            "processing_metadata": self.processing_metadata,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+class Document(Base):
+    """Modelo para armazenar documentos processados."""
+    __tablename__ = "documents"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    job_id = Column(String, ForeignKey("jobs.id"), nullable=True)
+    document_id = Column(String, unique=True)
+    title = Column(String)
+    source_file = Column(String, nullable=True)
+    processing_date = Column(DateTime, default=datetime.utcnow)
+    
+    # Metadados estruturados
+    metadata = Column(JSON, nullable=True)  # {structured, fast, grouped, no_llm, token_usage}
+    
+    # Resultado em JSON (serializado)
+    content_json = Column(JSON, nullable=True)
+    
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Relacionamentos
+    job = relationship("Job", back_populates="documents")
+    sections = relationship("Section", back_populates="document")
+
+class Section(Base):
+    """Modelo para seções de documentos."""
+    __tablename__ = "sections"
+    
+    id = Column(String, primary_key=True)
+    document_id = Column(String, ForeignKey("documents.id"), nullable=False)
+    title = Column(String)
+    page_range = Column(JSON, nullable=True)  # [start, end]
+    summary = Column(String, nullable=True)
+    processed_content = Column(String, nullable=True)
+    
+    document = relationship("Document", back_populates="sections")
+    concepts = relationship("Concept", back_populates="section")
+    quizzes = relationship("Quiz", back_populates="section")
+    cards = relationship("MobileCard", back_populates="section")
+
+class Concept(Base):
+    """Modelo para conceitos extraídos."""
+    __tablename__ = "concepts"
+    
+    id = Column(String, primary_key=True)
+    section_id = Column(String, ForeignKey("sections.id"), nullable=False)
+    name = Column(String)
+    embedding = Column(JSON, nullable=True)  # vetor para RAG
+    
+    section = relationship("Section", back_populates="concepts")
+
+class Quiz(Base):
+    """Modelo para quizzes/questões."""
+    __tablename__ = "quizzes"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    section_id = Column(String, ForeignKey("sections.id"), nullable=False)
+    question = Column(String)
+    type = Column(String, default="multiple_choice")
+    options = Column(JSON)  # ["A) ...", "B) ..."...]
+    correct_answer = Column(String)
+    justification = Column(String)
+    
+    section = relationship("Section", back_populates="quizzes")
+
+class MobileCard(Base):
+    """Modelo para cards móveis."""
+    __tablename__ = "mobile_cards"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    section_id = Column(String, ForeignKey("sections.id"), nullable=False)
+    title = Column(String)
+    content = Column(String)
+    
+    section = relationship("Section", back_populates="cards")

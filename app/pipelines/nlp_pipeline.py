@@ -523,6 +523,121 @@ def generate_structured_questions(section_text: str) -> List[dict]:
     }]
 
 
+def generate_structured_questions_with_rag(
+    section_text: str,
+    section_id: str = None,
+    doc_id: str = None,
+    use_rag: bool = True
+) -> List[dict]:
+    """
+    Gera questões com contexto enriquecido via RAG.
+    
+    Se use_rag=True, busca contexto semântico de seções relacionadas.
+    """
+    truncated_text = truncate_text(section_text, max_chars=2000)
+    concepts = extract_concepts(section_text, top_k=4, fast=True)
+    
+    # RAG: Buscar contexto relacionado
+    rag_context = ""
+    if use_rag and doc_id:
+        try:
+            from app.db.vector_store import get_vector_store
+            vector_store = get_vector_store()
+            # Buscar seções relacionadas aos conceitos
+            for concept in concepts:
+                matches = vector_store.search(
+                    query=concept,
+                    top_k=2,
+                    doc_id_filter=doc_id,
+                    distance_threshold=0.2
+                )
+                for match in matches:
+                    if match["text"] != truncated_text:  # Evitar duplicar texto atual
+                        rag_context += f"\n[Contexto relacionado] {match['text'][:200]}"
+        except ImportError:
+            # Fallback se vector_store não estiver disponível
+            pass
+    
+    # Prompt enriquecido com contexto RAG
+    base_prompt = (
+        "Gere perguntas de avaliação em português baseadas no texto fornecido. "
+        "Retorne APENAS JSON válido com esta estrutura exata:\n"
+        '{"questions": [\n'
+        '  {"question": "pergunta completa", "type": "multiple_choice", "options": ["A) ...", ...], "correct_answer": "A", "justification": "..."},\n'
+        '  {"question": "pergunta dissertativa", "type": "essay", "correct_answer": "resposta", "justification": "..."}\n'
+        ']}\n\n'
+        "Requisitos:\n"
+        "- 4 perguntas de múltipla escolha (4 alternativas cada, uma correta)\n"
+        "- 2 perguntas dissertativas\n"
+        "- Foque nos conceitos principais do texto\n"
+        f"- Conceitos-chave: {', '.join(concepts)}\n"
+    )
+    
+    if rag_context:
+        base_prompt += f"\nContexto relacionado de outras seções:\n{rag_context}\n"
+    
+    base_prompt += f"\nTexto principal:\n{truncated_text}"
+    
+    prompt = base_prompt
+    
+    mm = get_model_manager()
+    parsed = None
+    working_prompt = prompt
+    
+    for attempt in range(2):
+        prompt_hash = hashlib.md5(working_prompt.encode()).hexdigest()
+        cached = _llm_cache_get(prompt_hash)
+        if cached is not None:
+            raw = cached
+        else:
+            raw = mm.generate(working_prompt, max_tokens=800)
+            _llm_cache_set(prompt_hash, raw)
+        
+        parsed = extract_first_json_object(raw)
+        if isinstance(parsed, dict) and 'questions' in parsed and isinstance(parsed.get('questions'), list):
+            if len(parsed.get('questions', [])) >= 2:
+                break
+        
+        if attempt == 0:
+            working_prompt = (
+                "ATENÇÃO: Sua resposta anterior não era JSON válido. "
+                "Responda APENAS com JSON válido, sem markdown e sem texto adicional.\n\n"
+                + prompt
+            )
+    
+    # Validação e processamento similar ao generate_structured_questions
+    if isinstance(parsed, dict) and 'questions' in parsed:
+        questions_list = parsed.get('questions', [])
+        validated_questions = []
+        
+        for i, q in enumerate(questions_list):
+            if isinstance(q, dict) and 'question' in q and 'type' in q:
+                question_type = q.get('type', 'multiple_choice')
+                if question_type == 'multiple_choice':
+                    if 'options' in q and 'correct_answer' in q:
+                        validated_questions.append({
+                            'question': q.get('question', ''),
+                            'type': 'multiple_choice',
+                            'options': q.get('options', []),
+                            'answer': q.get('correct_answer', ''),
+                            'justification': q.get('justification', '')
+                        })
+                elif question_type == 'essay':
+                    if 'correct_answer' in q:
+                        validated_questions.append({
+                            'question': q.get('question', ''),
+                            'type': 'essay',
+                            'answer': q.get('correct_answer', ''),
+                            'justification': q.get('justification', '')
+                        })
+        
+        if validated_questions:
+            return validated_questions
+    
+    # Fallback: usar generate_structured_questions sem RAG
+    return generate_structured_questions(section_text)
+
+
 def _generate_card_cached(mm, prompt: str) -> str:
     """Generate card with caching."""
     prompt_hash = hashlib.md5(prompt.encode()).hexdigest()

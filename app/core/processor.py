@@ -99,6 +99,7 @@ def process_pdf_to_document(
     fast: bool = False,
     grouped: bool = False,
     no_llm: bool = False,
+    enable_rag: bool = True,  # Novo parâmetro
 ) -> Document:
     pipeline_start = time.perf_counter()
     if structured:
@@ -176,5 +177,27 @@ def process_pdf_to_document(
         },
         sections=sections,
     )
+    
+    # Armazenar no banco vetorizado para RAG
+    if enable_rag:
+        try:
+            from app.db.vector_store import get_vector_store
+            vector_store = get_vector_store()
+            sections_data = [
+                {
+                    "id": s.id,
+                    "title": s.title,
+                    "content": s.summary or "",
+                    "processed_content": s.summary,
+                    "page_range": s.page_range,
+                }
+                for s in doc.sections
+            ]
+            num_chunks = vector_store.add_document_chunks(doc.document_id, sections_data)
+            doc.metadata["rag_chunks_created"] = num_chunks
+        except Exception as e:
+            import logging as _logging
+            _logging.getLogger(__name__).warning(f"Erro ao indexar para RAG: {e}")
+    
     record_time("pipeline_total", time.perf_counter() - pipeline_start)
     return doc

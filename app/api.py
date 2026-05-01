@@ -13,7 +13,11 @@ import uuid
 import re
 from fastapi.staticfiles import StaticFiles
 from app.core.processor import process_pdf_to_document
-
+from fastapi import Depends
+from sqlalchemy.orm import Session
+from app.db.database import get_db, init_db
+from app.db.models import Job, JobStatusEnum, Document
+from app.tasks.tasks import process_pdf_task  # Import Celery task
 
 logger = logging.getLogger(__name__)
 
@@ -22,8 +26,6 @@ app = FastAPI(title="Agente IA - API")
 # Mount outputs directory for static file serving
 app.mount("/outputs", StaticFiles(directory="outputs"), name="outputs")
 
-# Trabalho de job na memória (para demonstração; use Redis/DB em produção)
-jobs = {}
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
 
 
@@ -96,6 +98,7 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, gro
                 fast=fast,
                 grouped=grouped,
                 no_llm=False,
+                enable_rag=True,
             )
         except Exception as e:
             logger.exception("Erro ao processar upload /ingest")
@@ -185,29 +188,40 @@ def generate_questions_from_prompt(context: str, user_prompt: str, fast: bool = 
 
 # New endpoints for custom prompt
 @app.post("/api/ingest/upload")
-async def upload_with_prompt(background_tasks: BackgroundTasks, file: UploadFile = File(...), user_prompt: str | None = None, structured: bool = False, fast: bool = False, no_llm: bool = False):
-    """Upload PDF with optional custom prompt for question generation."""
+async def upload_with_prompt(
+    file: UploadFile = File(...),
+    user_prompt: str | None = None,
+    structured: bool = False,
+    fast: bool = False,
+    no_llm: bool = False,
+    db: Session = Depends(get_db),
+):
+    """Upload PDF com armazenamento em BD e processamento via Celery."""
     safe_name = _validate_pdf_filename(file.filename)
     if user_prompt and len(user_prompt) > 8000:
         raise HTTPException(status_code=413, detail="Prompt too large (max 8000 chars)")
 
-    job_id = str(uuid.uuid4())
     upload_dir = 'uploads'
     os.makedirs(upload_dir, exist_ok=True)
-    target = os.path.join(upload_dir, f'{job_id}_{safe_name}')
-    await _save_upload_file(file, target)
+    job_id = str(uuid.uuid4())
+    target_path = os.path.join(upload_dir, f'{job_id}_{safe_name}')
+    await _save_upload_file(file, target_path)
 
-    jobs[job_id] = {
-        'status': 'pending',
-        'prompt': sanitize_prompt(user_prompt) if user_prompt else None,
-        'path': target,
-        'structured': structured,
-        'fast': fast,
-        'no_llm': no_llm
-    }
+    # Criar registro de job no BD
+    job = Job(
+        id=job_id,
+        status=JobStatusEnum.PENDING.value,
+        prompt=sanitize_prompt(user_prompt) if user_prompt else None,
+        path=target_path,
+        structured=int(structured),
+        fast=int(fast),
+        no_llm=int(no_llm),
+    )
+    db.add(job)
+    db.commit()
 
-    # Start background processing
-    background_tasks.add_task(process_job, job_id)
+    # Enviar para fila Celery
+    process_pdf_task.delay(job_id)
 
     return JSONResponse(status_code=202, content={
         'job_id': job_id,
@@ -219,105 +233,143 @@ async def upload_with_prompt(background_tasks: BackgroundTasks, file: UploadFile
     })
 
 
-def process_job(job_id: str):
-    """Background job processor."""
-    job = jobs.get(job_id)
-    if not job:
-        return
-    job['status'] = 'running'
-    try:
-        path = job['path']
-        structured = job['structured']
-        fast = job['fast']
-        no_llm = job['no_llm']
-        user_prompt = job.get('prompt')
-
-        doc = process_pdf_to_document(
-            pdf_path=path,
-            structured=structured,
-            fast=fast,
-            grouped=False,
-            no_llm=no_llm,
-        )
-
-        sections = []
-        for sec in doc.sections[:10]:
-            sections.append({
-                'id': sec.id,
-                'title': sec.title,
-                'content': sec.processed_content or "",
-                'summary': sec.summary,
-                'concepts': [c.name for c in sec.concepts],
-                'cards': [c.model_dump() for c in sec.mobile_cards],
-                'quizzes': [q.model_dump() for q in sec.quizzes],
-            })
-
-        # Generate custom questions if prompt provided
-        custom_questions = []
-        if user_prompt:
-            # Use content from first section or default context
-            context = ""
-            if sections and sections[0].get('content'):
-                context = sections[0]['content'][:1000]
-            else:
-                context = "This is a sample PDF about technology and computing concepts."
-            custom_questions = generate_questions_from_prompt(context, user_prompt, fast)
-
-        # Save results
-        result = {
-            'job_id': job_id,
-            'sections': sections,
-            'custom_questions': [q.model_dump() for q in custom_questions] if custom_questions else []
-        }
-        os.makedirs('outputs', exist_ok=True)
-        with open(f'outputs/{job_id}.json', 'w', encoding='utf-8') as f:
-            json.dump(result, f, ensure_ascii=False, indent=2)
-
-        job['status'] = 'done'
-        job['result_url'] = f'/outputs/{job_id}.json'
-    except Exception as e:
-        job['status'] = 'failed'
-        job['error'] = str(e)
-
-
 @app.get("/api/ingest/status/{job_id}")
-def get_job_status(job_id: str):
-    job = jobs.get(job_id, {'status': 'not-found'})
-    return JSONResponse(content=job)
+def get_job_status(job_id: str, db: Session = Depends(get_db)):
+    """Obtém status do job do BD."""
+    job = db.query(Job).filter(Job.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JSONResponse(content=job.to_dict())
 
 
 @app.get("/api/ingest/result/{job_id}")
-def get_job_result(job_id: str):
-    job = jobs.get(job_id)
+def get_job_result(job_id: str, db: Session = Depends(get_db)):
+    """Obtém resultado do job do BD."""
+    job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    if job.get('status') != 'done':
-        return JSONResponse(status_code=202, content={'status': job.get('status')})
-    return JSONResponse(content={'result_url': job.get('result_url')})
+    if job.status != JobStatusEnum.DONE.value:
+        return JSONResponse(status_code=202, content={'status': job.status})
+    # Retornar documento
+    doc = db.query(Document).filter(Document.job_id == job_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return JSONResponse(content={'result_url': job.result_url, 'document': doc.content_json})
 
 
-@app.post("/api/ingest/{job_id}/prompt")
-def attach_prompt(job_id: str, body: dict):
-    job = jobs.get(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    prompt = body.get('prompt', '').strip()
-    if len(prompt) > 8000:
-        raise HTTPException(status_code=413, detail="Prompt too large")
-    job['prompt'] = sanitize_prompt(prompt)
-    return {'job_id': job_id, 'status': 'prompt_saved'}
+@app.get("/api/document/{doc_id}")
+def get_document(doc_id: str, db: Session = Depends(get_db)):
+    """Obtém documento processado pelo ID."""
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return JSONResponse(content=doc.content_json)
 
 
-@app.post("/api/ingest/{job_id}/prompt/preview")
-def preview_prompt(job_id: str, body: dict):
-    job = jobs.get(job_id)
-    if not job:
-        raise HTTPException(status_code=404, detail="Job not found")
-    prompt = body.get('prompt', 'Generate questions about the content.').strip()
-    if len(prompt) > 8000:
-        raise HTTPException(status_code=413, detail="Prompt too large")
-    # Quick generation without saving
-    context = "Sample context from PDF section."  # In real, get from job data
-    questions = generate_questions_from_prompt(context, prompt, fast=True)
-    return {'preview_questions': [q.model_dump() for q in questions[:2]]}
+@app.post("/api/questions/rag")
+def generate_questions_with_rag(
+    request: dict,
+    db: Session = Depends(get_db)
+):
+    """Gera questões usando RAG para contexto enriquecido."""
+    section_text = request.get("section_text", "")
+    doc_id = request.get("doc_id")
+    use_rag = request.get("use_rag", True)
 
+    if not section_text:
+        raise HTTPException(status_code=400, detail="section_text is required")
+
+    try:
+        from app.pipelines.nlp_pipeline import generate_structured_questions_with_rag
+        questions = generate_structured_questions_with_rag(
+            section_text=section_text,
+            doc_id=doc_id,
+            use_rag=use_rag
+        )
+        # questions is a list of dicts
+        return JSONResponse(content={"questions": questions})
+    except Exception as e:
+        logger.exception("Error generating RAG questions")
+        raise HTTPException(status_code=500, detail=f"RAG generation failed: {str(e)}")
+
+
+@app.post("/api/questions/semantic-search")
+def semantic_search_questions(
+    request: dict,
+    db: Session = Depends(get_db)
+):
+    """
+    Busca semântica cross-documento e gera questões com contexto enriquecido.
+
+    Body:
+        query: Consulta semântica do professor
+        top_k: Número de chunks a recuperar (padrão 5)
+        use_rag: Se True, usa contexto RAG na geração (padrão True)
+        doc_id: Filtrar busca por documento específico (opcional)
+    """
+    query = request.get("query", "").strip()
+    top_k = int(request.get("top_k", 5))
+    use_rag = request.get("use_rag", True)
+    doc_id_filter = request.get("doc_id")
+
+    if not query:
+        raise HTTPException(status_code=400, detail="query is required")
+    if top_k < 1 or top_k > 20:
+        raise HTTPException(status_code=400, detail="top_k must be between 1 and 20")
+
+    try:
+        from app.db.vector_store import get_vector_store
+        vector_store = get_vector_store()
+
+        # Buscar chunks semanticamente similares
+        matches = vector_store.search(
+            query=query,
+            top_k=top_k,
+            doc_id_filter=doc_id_filter,
+            distance_threshold=0.2
+        )
+
+        if not matches:
+            return JSONResponse(content={"matches": [], "questions": [], "message": "Nenhum contexto encontrado para a query."})
+
+        # Construir contexto combinado dos matches
+        combined_context = "\n\n".join(
+            f"[Seção: {m['metadata'].get('section_title', 'Desconhecida')}]\n{m['text']}"
+            for m in matches
+        )
+
+        # Gerar questões com o contexto encontrado
+        from app.pipelines.nlp_pipeline import generate_structured_questions_with_rag
+        questions = generate_structured_questions_with_rag(
+            section_text=combined_context,
+            doc_id=doc_id_filter,
+            use_rag=False  # Contexto já foi recuperado acima
+        )
+
+        return JSONResponse(content={
+            "query": query,
+            "matches": matches,
+            "questions": questions
+        })
+    except Exception as e:
+        logger.exception("Error in semantic search")
+        raise HTTPException(status_code=500, detail=f"Semantic search failed: {str(e)}")
+
+
+@app.delete("/api/document/{doc_id}/rag")
+def delete_document_from_rag(doc_id: str):
+    """Remove todos os chunks de um documento do banco vetorizado."""
+    try:
+        from app.db.vector_store import get_vector_store
+        vector_store = get_vector_store()
+        vector_store.delete_document(doc_id)
+        return JSONResponse(content={"message": f"Documento {doc_id} removido do índice RAG."})
+    except Exception as e:
+        logger.exception("Error deleting document from RAG")
+        raise HTTPException(status_code=500, detail=f"RAG delete failed: {str(e)}")
+
+
+# Inicializar BD na startup
+@app.on_event("startup")
+async def startup():
+    init_db()
