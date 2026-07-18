@@ -3,8 +3,10 @@ pymupdf
 pytesseract
 pillow
 sentence-transformers
-transformers[torch]==4.*
+transformers==4.*
+torch>=2.4.0
 faiss-cpu
+chromadb
 fastapi
 uvicorn
 pydantic
