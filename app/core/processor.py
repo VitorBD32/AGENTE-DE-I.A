@@ -153,10 +153,11 @@ def process_pdf_to_document(
             concepts=_normalize_concepts(concepts_raw),
             mobile_cards=_normalize_cards(cards_raw),
             quizzes=_normalize_quizzes(questions_raw),
+            processed_content=content,  # Guarda o texto BRUTO original aqui!
         ))
         record_time("section_total", time.perf_counter() - section_start)
 
-    # Print de  token acumulado usado durante esta execução do pipeline
+    # Print de token acumulado usado durante esta execução do pipeline
     token_snapshot = get_token_report()
 
     doc = Document(
@@ -187,8 +188,7 @@ def process_pdf_to_document(
                 {
                     "id": s.id,
                     "title": s.title,
-                    "content": s.summary or "",
-                    "processed_content": s.summary,
+                    "content": s.processed_content or s.summary or "",  # Texto BRUTO para o RAG!
                     "page_range": s.page_range,
                 }
                 for s in doc.sections

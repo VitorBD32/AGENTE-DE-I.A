@@ -65,10 +65,10 @@ class VectorStoreManager:
                             "id": chunk_id,
                             "text": chunk_text,
                             "metadata": {
-                                "doc_id": doc_id,
-                                "section_id": section_id,
-                                "section_title": title,
-                                "page_range": json.dumps(page_range) if page_range else None,
+                                "doc_id": str(doc_id),
+                                "section_id": str(section_id),
+                                "section_title": str(title) if title else "",
+                                "page_range": json.dumps(page_range) if page_range else "",
                             }
                         })
                         
@@ -91,15 +91,21 @@ class VectorStoreManager:
                     "id": chunk_id,
                     "text": chunk_text,
                     "metadata": {
-                        "doc_id": doc_id,
-                        "section_id": section_id,
-                        "section_title": title,
-                        "page_range": json.dumps(page_range) if page_range else None,
+                        "doc_id": str(doc_id),
+                        "section_id": str(section_id),
+                        "section_title": str(title) if title else "",
+                        "page_range": json.dumps(page_range) if page_range else "",
                     }
                 })
                 
                 texts.append(chunk_text)
                 metadatas.append(chunks_data[-1]["metadata"])
+                
+                # Validation print to see what is breaking ChromaDB
+                for k, v in metadatas[-1].items():
+                    if not isinstance(v, (str, int, float, bool)):
+                        print(f"⚠️ METADATA INVALIDO: chave={k}, tipo={type(v)}, valor={v}")
+                        
                 ids.append(chunk_id)
         
         # Gerar embeddings e adicionar ao ChromaDB

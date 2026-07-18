@@ -84,8 +84,8 @@ def _llm_cache_set(key, value):
 def get_embed_model():
     global _embed_model
     if _embed_model is None:
-        from sentence_transformers import SentenceTransformer
-        _embed_model = SentenceTransformer('all-MiniLM-L6-v2')
+        from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+        _embed_model = DefaultEmbeddingFunction()
     return _embed_model
 
 def get_model_manager():
@@ -253,7 +253,8 @@ def extract_concepts(section_text: str, top_k: int = 5, fast: bool = False) -> L
 
         # Get embeddings
         embed_model = get_embed_model()
-        embeddings = embed_model.encode(sentences, convert_to_numpy=True, batch_size=32)
+        import numpy as np
+        embeddings = np.array(embed_model(sentences))
 
         # Simple clustering: find centroid and select closest sentences
         import numpy as np
