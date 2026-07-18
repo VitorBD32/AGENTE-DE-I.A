@@ -18,15 +18,36 @@ venv.bak/
 .vscode/settings.json
 models/
 *.log
+# build artefacts
+/build/
+/dist/
+*.egg-info/
+*.whl
+__pycache__/
+.venv/
+.venv_new/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.vscode/settings.json
+models/
+*.log
 .vs/
 .vscode/
 outputs/
 tests/fixtures/
 *.gguf
 
-# Environment files
+# Environment files - NUNCA commitar .env com senhas reais!
 .env
 .env.*
+!.env.example
 
 # Added by DevSecOps Git Guardian
 .env.local
