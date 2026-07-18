@@ -369,7 +369,18 @@ def delete_document_from_rag(doc_id: str):
         raise HTTPException(status_code=500, detail=f"RAG delete failed: {str(e)}")
 
 
-# Inicializar BD na startup
+# Inicializar BD e serviços externos na startup
 @app.on_event("startup")
 async def startup():
+    # Inicializar banco de dados
     init_db()
+
+    # Inicializar Google Gemini (se configurado)
+    try:
+        from app.api_key import init_gemini
+
+        ok = init_gemini()
+        if not ok:
+            logger.info("Google Gemini não inicializado (variável de ambiente ausente).")
+    except Exception:
+        logger.exception("Erro ao inicializar Google Gemini")

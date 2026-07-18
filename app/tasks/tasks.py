@@ -9,6 +9,18 @@ import os
 
 logger = logging.getLogger(__name__)
 
+# Tentar inicializar Google Gemini para workers Celery (se configurado)
+try:
+    from app.api_key import init_gemini
+
+    try:
+        init_gemini()
+    except Exception:
+        logger.debug("init_gemini() falhou no worker, ignorando")
+except Exception:
+    # app.api_key pode não existir ou não estar configurado; seguir sem Gemini
+    logger.debug("api_key module não disponível no worker")
+
 celery_app = Celery(
     "educom_ai",
     broker="redis://localhost:6379/0",

@@ -27,3 +27,12 @@ tests/fixtures/
 # Environment files
 .env
 .env.*
+
+# Added by DevSecOps Git Guardian
+.env.local
+.env.*.local
+*.key
+*.pem
+.ssh
+.credentials
+secrets.json

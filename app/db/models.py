@@ -62,7 +62,7 @@ class Document(Base):
     processing_date = Column(DateTime, default=datetime.utcnow)
     
     # Metadados estruturados
-    metadata = Column(JSON, nullable=True)  # {structured, fast, grouped, no_llm, token_usage}
+    doc_metadata = Column('metadata', JSON, nullable=True)  # {structured, fast, grouped, no_llm, token_usage}
     
     # Resultado em JSON (serializado)
     content_json = Column(JSON, nullable=True)
