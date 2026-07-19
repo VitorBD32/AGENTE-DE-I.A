@@ -72,6 +72,7 @@ class Document(Base):
     # Relacionamentos
     job = relationship("Job", back_populates="documents")
     sections = relationship("Section", back_populates="document")
+    chat_sessions = relationship("ChatSession", back_populates="document")
 
 class Section(Base):
     """Modelo para seções de documentos."""
@@ -124,3 +125,26 @@ class MobileCard(Base):
     content = Column(String)
     
     section = relationship("Section", back_populates="cards")
+
+class ChatSession(Base):
+    """Modelo para sessão de chat vinculada a um documento."""
+    __tablename__ = "chat_sessions"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    document_id = Column(String, ForeignKey("documents.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    document = relationship("Document", back_populates="chat_sessions")
+    messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
+
+class ChatMessage(Base):
+    """Modelo para mensagens de chat dentro de uma sessão."""
+    __tablename__ = "chat_messages"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    session_id = Column(String, ForeignKey("chat_sessions.id"), nullable=False)
+    role = Column(String, nullable=False)  # 'user' ou 'assistant'
+    content = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    session = relationship("ChatSession", back_populates="messages")

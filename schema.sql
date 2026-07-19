@@ -64,3 +64,21 @@ CREATE TABLE mobile_cards (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(section_id) REFERENCES sections (id)
 );
+
+CREATE TABLE chat_sessions (
+	id VARCHAR NOT NULL,
+	document_id VARCHAR NOT NULL,
+	created_at TIMESTAMP WITHOUT TIME ZONE,
+	PRIMARY KEY (id),
+	FOREIGN KEY(document_id) REFERENCES documents (id)
+);
+
+CREATE TABLE chat_messages (
+	id VARCHAR NOT NULL,
+	session_id VARCHAR NOT NULL,
+	role VARCHAR NOT NULL,
+	content VARCHAR NOT NULL,
+	created_at TIMESTAMP WITHOUT TIME ZONE,
+	PRIMARY KEY (id),
+	FOREIGN KEY(session_id) REFERENCES chat_sessions (id)
+);

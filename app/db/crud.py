@@ -74,3 +74,35 @@ def save_document_full_relational(db: Session, pydantic_doc: SchemaDocument):
     # Commitar todas as inserções de uma vez
     db.commit()
     return db_doc
+
+def create_chat_session(db: Session, document_id: str) -> str:
+    """Cria uma nova sessão de chat para um documento específico."""
+    session_id = str(uuid.uuid4())
+    from app.db.models import ChatSession
+    db_session = ChatSession(
+        id=session_id,
+        document_id=document_id
+    )
+    db.add(db_session)
+    db.commit()
+    return session_id
+
+def add_chat_message(db: Session, session_id: str, role: str, content: str):
+    """Adiciona uma mensagem ao histórico da sessão."""
+    from app.db.models import ChatMessage
+    msg = ChatMessage(
+        id=str(uuid.uuid4()),
+        session_id=session_id,
+        role=role,
+        content=content
+    )
+    db.add(msg)
+    db.commit()
+    return msg
+
+def get_chat_history(db: Session, session_id: str, limit: int = 10):
+    """Obtém as últimas 'limit' mensagens da sessão para o RAG/Contexto."""
+    from app.db.models import ChatMessage
+    messages = db.query(ChatMessage).filter(ChatMessage.session_id == session_id).order_by(ChatMessage.created_at.desc()).limit(limit).all()
+    # Retorna em ordem cronológica para o LLM entender o fluxo
+    return messages[::-1]

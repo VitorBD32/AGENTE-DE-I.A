@@ -706,3 +706,83 @@ def extract_dates(text: str) -> List[dict]:
         context = text[max(0, text.find(match)-50):text.find(match)+50]
         dates.append({"date": match, "context": context.strip()})
     return dates
+
+def generate_chat_response_with_rag(user_message: str, doc_id: str, chat_history: list = None) -> str:
+    """
+    Gera uma resposta no chat usando RAG (ChromaDB) e histórico de conversa.
+    
+    Args:
+        user_message: A mensagem atual do usuário.
+        doc_id: ID do documento para limitar a busca no RAG.
+        chat_history: Lista de dicionários com 'role' e 'content'.
+    """
+    if chat_history is None:
+        chat_history = []
+        
+    rag_context = ""
+    
+    # 1. Recuperar contexto do documento usando RAG
+    if doc_id:
+        try:
+            from app.db.vector_store import get_vector_store
+            vector_store = get_vector_store()
+            # Buscar contexto baseado na mensagem do usuário
+            matches = vector_store.search(
+                query=user_message,
+                top_k=3,
+                doc_id_filter=doc_id,
+                distance_threshold=0.3
+            )
+            
+            if matches:
+                rag_context = "\n".join(
+                    f"- {m['text'][:500]}" for m in matches
+                )
+        except Exception as e:
+            print(f"Erro ao buscar no RAG para chat: {e}")
+            
+    # 2. Formatar o histórico do chat
+    formatted_history = ""
+    for msg in chat_history:
+        role_pt = "Usuário" if msg['role'] == "user" else "Assistente"
+        formatted_history += f"\n{role_pt}: {msg['content']}"
+        
+    # 3. Construir o Prompt Final
+    prompt = (
+        "Você é um assistente de inteligência artificial ajudando um usuário a entender um documento em PDF.\n"
+        "Use APENAS o contexto fornecido abaixo para responder. Se a resposta não estiver no contexto, "
+        "diga que não sabe com base nas informações disponíveis (não alucine).\n\n"
+    )
+    
+    if rag_context:
+        prompt += f"CONTEXTO RECUPERADO DO DOCUMENTO:\n{rag_context}\n\n"
+    else:
+        prompt += "AVISO: Não foi encontrado contexto específico para essa pergunta no documento.\n\n"
+        
+    if formatted_history:
+        prompt += f"HISTÓRICO DA CONVERSA:{formatted_history}\n\n"
+        
+    prompt += f"Usuário: {user_message}\nAssistente:"
+    
+    # 4. Gerar resposta
+    mm = get_model_manager()
+    try:
+        response = mm.generate(prompt, max_tokens=400)
+        return redact_pii(response.strip())
+    except Exception as e:
+        print(f"Erro ao gerar resposta do chat: {e}")
+        return "Desculpe, ocorreu um erro ao gerar a resposta."
+
+def redact_pii(text: str) -> str:
+    """Detecta e redige PIIs (CPFs, Emails, Telefones) no texto."""
+    if not text:
+        return text
+    # Regex adaptados do scanner de PII
+    cpf_pattern = re.compile(r"(?:\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{11}\b)", re.IGNORECASE)
+    email_pattern = re.compile(r"\b[\w\.-]+@[\w\.-]+\.\w{2,}\b", re.IGNORECASE)
+    phone_pattern = re.compile(r"(\+?55)?\s?\(?\d{2,3}\)?\s?\d{4,5}-?\d{4}", re.IGNORECASE)
+
+    text = cpf_pattern.sub("[REDACTED CPF]", text)
+    text = email_pattern.sub("[REDACTED EMAIL]", text)
+    text = phone_pattern.sub("[REDACTED PHONE]", text)
+    return text

@@ -369,6 +369,94 @@ def delete_document_from_rag(doc_id: str):
         raise HTTPException(status_code=500, detail=f"RAG delete failed: {str(e)}")
 
 
+@app.post("/api/chat/sessions", response_model=dict)
+def create_chat_session_route(request: dict, db: Session = Depends(get_db)):
+    """Cria uma nova sessão de chat vinculada a um documento."""
+    document_id = request.get("document_id")
+    if not document_id:
+        raise HTTPException(status_code=400, detail="document_id is required")
+        
+    doc = db.query(Document).filter(Document.id == document_id).first()
+    if not doc:
+        # Tenta buscar pelo document_id string
+        doc = db.query(Document).filter(Document.document_id == document_id).first()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Document not found")
+            
+    from app.db.crud import create_chat_session
+    session_id = create_chat_session(db, doc.id)
+    return {"session_id": session_id}
+
+
+@app.get("/api/chat/sessions/{session_id}/messages")
+def get_chat_messages(session_id: str, db: Session = Depends(get_db)):
+    """Retorna o histórico de mensagens de uma sessão."""
+    from app.db.models import ChatSession
+    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+        
+    from app.db.crud import get_chat_history
+    messages = get_chat_history(db, session_id, limit=50)
+    
+    return {
+        "session_id": session_id,
+        "messages": [
+            {
+                "id": m.id,
+                "role": m.role,
+                "content": m.content,
+                "created_at": m.created_at.isoformat() if m.created_at else None
+            } for m in messages
+        ]
+    }
+
+
+@app.post("/api/chat/sessions/{session_id}/message")
+def send_chat_message(session_id: str, request: dict, db: Session = Depends(get_db)):
+    """Envia uma mensagem do usuário e recebe a resposta do agente usando RAG."""
+    content = request.get("content")
+    if not content:
+        raise HTTPException(status_code=400, detail="content is required")
+        
+    from app.db.models import ChatSession
+    session = db.query(ChatSession).filter(ChatSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+        
+    from app.db.crud import add_chat_message, get_chat_history
+    # Salva mensagem do usuário
+    add_chat_message(db, session_id, "user", content)
+    
+    # Recupera histórico para o LLM
+    raw_history = get_chat_history(db, session_id, limit=10)
+    # Formata histórico
+    chat_history = [{"role": msg.role, "content": msg.content} for msg in raw_history]
+    
+    # Gera a resposta com RAG
+    from app.pipelines.nlp_pipeline import generate_chat_response_with_rag
+    # Passamos o document_id (o UUID da tabela documents ou o document_id string)
+    # A função generate_chat_response_with_rag usa isso para filtrar no ChromaDB
+    doc = db.query(Document).filter(Document.id == session.document_id).first()
+    doc_id_to_search = doc.document_id if doc else session.document_id
+    
+    bot_response = generate_chat_response_with_rag(
+        user_message=content,
+        doc_id=doc_id_to_search,
+        chat_history=chat_history
+    )
+    
+    # Salva resposta do bot
+    bot_msg = add_chat_message(db, session_id, "assistant", bot_response)
+    
+    return {
+        "id": bot_msg.id,
+        "role": bot_msg.role,
+        "content": bot_msg.content,
+        "created_at": bot_msg.created_at.isoformat() if bot_msg.created_at else None
+    }
+
+
 # Inicializar BD e serviços externos na startup
 @app.on_event("startup")
 async def startup():
