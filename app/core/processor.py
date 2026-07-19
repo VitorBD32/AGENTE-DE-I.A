@@ -158,8 +158,12 @@ def process_pdf_to_document(
         )
 
     sections: List[Section] = []
-    # Processamento paralelo
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+    # Processamento paralelo inteligente
+    use_ollama = os.environ.get('USE_OLLAMA', '').lower() == 'true'
+    # Se usar Ollama local, limitar workers para não engasgar a GPU e dar TimeOut
+    workers = 2 if use_ollama else 5 
+    
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {
             executor.submit(process_single_section, sec_data, i): i
             for i, sec_data in enumerate(sections_data)
