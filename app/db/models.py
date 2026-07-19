@@ -123,6 +123,7 @@ class MobileCard(Base):
     section_id = Column(String, ForeignKey("sections.id"), nullable=False)
     title = Column(String)
     content = Column(String)
+    image_prompt = Column(String, nullable=True)
     
     section = relationship("Section", back_populates="cards")
 
@@ -147,4 +148,16 @@ class ChatMessage(Base):
     content = Column(String, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     
-    session = relationship("ChatSession", back_populates="messages")
+    session = relationship("ChatSession", back_populates="messages")
+
+class Feedback(Base):
+    """Modelo para armazenar o feedback do usuário sobre o processamento de IA (Módulo de Ajuste e Aprendizado)."""
+    __tablename__ = "feedbacks"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    section_id = Column(String, ForeignKey("sections.id"), nullable=False)
+    is_positive = Column(Integer)  # 1 para positivo, 0 para negativo
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    # Optional relationship
+    # section = relationship("Section")

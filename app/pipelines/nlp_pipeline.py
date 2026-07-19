@@ -391,14 +391,14 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
         "REGRAS:\n"
         "- O resumo DEVE ser sobre o conteúdo do texto fornecido.\n"
         "- Os conceitos DEVEM ser termos que aparecem no texto.\n"
-        "- As perguntas DEVEM ser respondíveis pelo texto.\n"
-        "- Os cards DEVEM explicar conceitos do texto.\n"
+        "- Gere 5 PERGUNTAS (questions) que possam ser respondidas pelo texto.\n"
+        "- Os cards DEVEM explicar conceitos do texto e incluir um 'image_prompt' curto em inglês descrevendo uma imagem visual para ilustrar o card.\n"
         "- NÃO copie os exemplos de formato, gere conteúdo NOVO baseado no texto.\n\n"
         "Formato do JSON (substitua os valores pelos do texto):\n"
         '{"summary": "[seu resumo aqui]", '
         '"concepts": ["[termo1]", "[termo2]", "[termo3]"], '
-        '"questions": [{"q": "[pergunta]", "a": "[resposta]"}], '
-        '"cards": [{"title": "[conceito]", "body": "[explicação]"}]}\n\n'
+        '"questions": [{"q": "[pergunta 1]", "a": "[resposta 1]"}, {"q": "[pergunta 2]", "a": "[resposta 2]"}, {"q": "[pergunta 3]", "a": "[resposta 3]"}, {"q": "[pergunta 4]", "a": "[resposta 4]"}, {"q": "[pergunta 5]", "a": "[resposta 5]"}], '
+        '"cards": [{"title": "[conceito]", "body": "[explicação]", "image_prompt": "[descrição visual em inglês para AI image generator]"}]}\n\n'
         f"TEXTO FORNECIDO:\n{truncated_text}"
     )
     
@@ -421,7 +421,7 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
         return {
             'summary': summary,
             'concepts': [c for c in parsed.get('concepts', [])[:5] if isinstance(c, str) and '[' not in c],
-            'questions': [q for q in parsed.get('questions', [])[:3] if isinstance(q, dict) and q.get('q')],
+            'questions': [q for q in parsed.get('questions', [])[:5] if isinstance(q, dict) and q.get('q')],
             'cards': [c for c in parsed.get('cards', [])[:3] if isinstance(c, dict) and c.get('title')],
         }
     
@@ -435,13 +435,13 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
     fallback_cards = []
     for concept in concepts:
         fallback_questions.append({'q': f'O que é {concept}?', 'a': f'Conceito abordado no texto sobre {concept}.'})
-        fallback_cards.append({'title': concept.capitalize(), 'body': f'Termo-chave identificado no documento.'})
+        fallback_cards.append({'title': concept.capitalize(), 'body': f'Termo-chave identificado no documento.', 'image_prompt': f'A simple illustration of {concept}'})
     
     return {
         'summary': fallback_summary,
         'concepts': concepts,
-        'questions': fallback_questions[:2],
-        'cards': fallback_cards[:2],
+        'questions': fallback_questions,
+        'cards': fallback_cards[:3],
     }
 
 def generate_questions(section_text: str) -> str:

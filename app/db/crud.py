@@ -67,7 +67,8 @@ def save_document_full_relational(db: Session, pydantic_doc: SchemaDocument):
                 id=str(uuid.uuid4()),
                 section_id=db_sec.id,
                 title=card.title,
-                content=card.content
+                content=card.content,
+                image_prompt=card.image_prompt
             )
             db.add(db_card)
             
@@ -106,3 +107,15 @@ def get_chat_history(db: Session, session_id: str, limit: int = 10):
     messages = db.query(ChatMessage).filter(ChatMessage.session_id == session_id).order_by(ChatMessage.created_at.desc()).limit(limit).all()
     # Retorna em ordem cronológica para o LLM entender o fluxo
     return messages[::-1]
+
+def save_feedback(db: Session, section_id: str, is_positive: int):
+    """Salva o feedback do usuário (👍/👎) para uma seção no Banco de Dados."""
+    from app.db.models import Feedback
+    fb = Feedback(
+        id=str(uuid.uuid4()),
+        section_id=section_id,
+        is_positive=is_positive
+    )
+    db.add(fb)
+    db.commit()
+    return fb
