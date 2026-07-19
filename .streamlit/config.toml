@@ -1,0 +1,4 @@
+[server]
+maxUploadSize = 6000
+enableCORS = false
+enableXsrfProtection = true

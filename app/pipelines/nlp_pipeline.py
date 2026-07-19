@@ -102,6 +102,27 @@ def get_model_manager():
         _model_manager = ModelManager(gguf_path=gguf_path, hf_model='distilgpt2')
     return _model_manager
 
+def normalize_extracted_text(text: str) -> str:
+    """Fix garbled PDF text: insert spaces between concatenated words.
+    
+    Many PDFs have text extracted without proper spacing (e.g.,
+    'computaçãoemnuvem' instead of 'computação em nuvem').
+    This heuristic inserts spaces before uppercase letters that follow
+    lowercase letters and before lowercase letters that follow periods.
+    """
+    if not text:
+        return text
+    # Insert space between a lowercase letter and an uppercase letter
+    text = re.sub(r'([a-záàâãéèêíïóôõúüç])([A-ZÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ])', r'\1 \2', text)
+    # Insert space after period/comma/semicolon if followed directly by a letter
+    text = re.sub(r'([.;,])([A-Za-záàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ])', r'\1 \2', text)
+    # Insert space between a lowercase letter and a digit or vice versa when clearly concatenated
+    text = re.sub(r'([a-záàâãéèêíïóôõúüç]{3,})([a-záàâãéèêíïóôõúüç]{3,})', lambda m: m.group(0) if len(m.group(0)) < 20 else m.group(1) + ' ' + m.group(2), text)
+    # Normalize multiple spaces
+    text = re.sub(r'  +', ' ', text)
+    return text.strip()
+
+
 def truncate_text(text: str, max_chars: int = 2000) -> str:
     """Truncate text to max_chars to avoid model context limits."""
     if len(text) <= max_chars:
@@ -360,14 +381,25 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
     """Process entire section in one LLM call for speed.
     Returns: {summary, concepts, questions, cards}
     """
-    truncated_text = truncate_text(section_text, max_chars=1000 if fast_mode else 2000)
+    # Normalizar texto antes de truncar (corrige palavras grudadas do PDF)
+    cleaned_text = normalize_extracted_text(section_text)
+    truncated_text = truncate_text(cleaned_text, max_chars=1000 if fast_mode else 2000)
     
-    # Grouped prompt for all outputs at once
+    # Prompt sem exemplo de conteúdo específico para evitar papagaiamento
     prompt = (
-        "Analise o texto em português e retorne JSON com estrutura:\n"
-        '{"summary": "resumo em 30 palavras", "concepts": ["conceito1","conceito2","conceito3"], '
-        '"questions": [{"q":"pergunta","a":"resposta"}], "cards": [{"title":"título","body":"conteúdo"}]}\n\n'
-        f"Texto:\n{truncated_text}"
+        "Você é um assistente educacional. Analise o TEXTO FORNECIDO abaixo e retorne um JSON.\n"
+        "REGRAS:\n"
+        "- O resumo DEVE ser sobre o conteúdo do texto fornecido.\n"
+        "- Os conceitos DEVEM ser termos que aparecem no texto.\n"
+        "- As perguntas DEVEM ser respondíveis pelo texto.\n"
+        "- Os cards DEVEM explicar conceitos do texto.\n"
+        "- NÃO copie os exemplos de formato, gere conteúdo NOVO baseado no texto.\n\n"
+        "Formato do JSON (substitua os valores pelos do texto):\n"
+        '{"summary": "[seu resumo aqui]", '
+        '"concepts": ["[termo1]", "[termo2]", "[termo3]"], '
+        '"questions": [{"q": "[pergunta]", "a": "[resposta]"}], '
+        '"cards": [{"title": "[conceito]", "body": "[explicação]"}]}\n\n'
+        f"TEXTO FORNECIDO:\n{truncated_text}"
     )
     
     prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
@@ -376,25 +408,40 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
         raw = cached
     else:
         mm = get_model_manager()
-        raw = mm.generate(prompt, max_tokens=300 if fast_mode else 250)
+        raw = mm.generate(prompt, max_tokens=600)
         _llm_cache_set(prompt_hash, raw)
     
     parsed = extract_first_json_object(raw)
     if isinstance(parsed, dict) and 'summary' in parsed:
+        summary = parsed.get('summary', '')
+        # Verificar se o modelo papagaiou o placeholder
+        if '[seu resumo' in summary.lower() or not summary:
+            summary = truncated_text[:200] + '...'
+        
         return {
-            'summary': parsed.get('summary', truncated_text[:80] + '...'),
-            'concepts': parsed.get('concepts', [])[:5],
-            'questions': parsed.get('questions', [])[:3],
-            'cards': parsed.get('cards', [])[:3]
+            'summary': summary,
+            'concepts': [c for c in parsed.get('concepts', [])[:5] if isinstance(c, str) and '[' not in c],
+            'questions': [q for q in parsed.get('questions', [])[:3] if isinstance(q, dict) and q.get('q')],
+            'cards': [c for c in parsed.get('cards', [])[:3] if isinstance(c, dict) and c.get('title')],
         }
     
-    # Fallback: extract concepts fast
-    concepts = extract_concepts_fast(section_text, 3)
+    # Fallback robusto: gera conceitos e resumo localmente
+    concepts = extract_concepts_fast(cleaned_text, 3)
+    sentences = re.split(r'(?<=[.!?])\s+', truncated_text)
+    fallback_summary = ' '.join(sentences[:3]) if sentences else truncated_text[:200]
+    
+    # Gera quizzes e cards básicos a partir dos conceitos
+    fallback_questions = []
+    fallback_cards = []
+    for concept in concepts:
+        fallback_questions.append({'q': f'O que é {concept}?', 'a': f'Conceito abordado no texto sobre {concept}.'})
+        fallback_cards.append({'title': concept.capitalize(), 'body': f'Termo-chave identificado no documento.'})
+    
     return {
-        'summary': f"Resumo: {truncated_text[:80]}...",
+        'summary': fallback_summary,
         'concepts': concepts,
-        'questions': [],
-        'cards': []
+        'questions': fallback_questions[:2],
+        'cards': fallback_cards[:2],
     }
 
 def generate_questions(section_text: str) -> str:

@@ -1,5 +1,6 @@
 import os
 import time
+import concurrent.futures
 from typing import Any, List, Optional
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
@@ -113,12 +114,11 @@ def process_pdf_to_document(
         record_time("extract_plain", time.perf_counter() - extraction_start)
         sections_data = segment_text(text)
 
-    sections: List[Section] = []
-    for sec in sections_data:
+    def process_single_section(sec_data, idx: int) -> Optional[Section]:
         section_start = time.perf_counter()
-        content = sec.get('content', '') if isinstance(sec, dict) else str(sec)
+        content = sec_data.get('content', '') if isinstance(sec_data, dict) else str(sec_data)
         if not content:
-            continue
+            return None
 
         if no_llm:
             summary = ''
@@ -141,11 +141,12 @@ def process_pdf_to_document(
             questions_raw = generate_structured_questions(content)
             record_time("llm_section_full", time.perf_counter() - llm_start)
 
-        section_id = str(sec.get('id', 'sec')) if isinstance(sec, dict) else 'sec'
-        section_title = str(sec.get('title') or sec.get('id') or 'Seção') if isinstance(sec, dict) else 'Seção'
-        page_range = _normalize_page_range(sec.get('page_range') if isinstance(sec, dict) else None)
+        section_id = str(sec_data.get('id', f'sec_{idx}')) if isinstance(sec_data, dict) else f'sec_{idx}'
+        section_title = str(sec_data.get('title') or sec_data.get('id') or 'Seção') if isinstance(sec_data, dict) else 'Seção'
+        page_range = _normalize_page_range(sec_data.get('page_range') if isinstance(sec_data, dict) else None)
 
-        sections.append(Section(
+        record_time("section_total", time.perf_counter() - section_start)
+        return Section(
             id=section_id,
             title=section_title,
             page_range=page_range,
@@ -153,9 +154,31 @@ def process_pdf_to_document(
             concepts=_normalize_concepts(concepts_raw),
             mobile_cards=_normalize_cards(cards_raw),
             quizzes=_normalize_quizzes(questions_raw),
-            processed_content=content,  # Guarda o texto BRUTO original aqui!
-        ))
-        record_time("section_total", time.perf_counter() - section_start)
+            processed_content=content,
+        )
+
+    sections: List[Section] = []
+    # Processamento paralelo
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+        futures = {
+            executor.submit(process_single_section, sec_data, i): i
+            for i, sec_data in enumerate(sections_data)
+        }
+        
+        # Guardar os resultados ordenados pelo índice original
+        results = [None] * len(sections_data)
+        for future in concurrent.futures.as_completed(futures):
+            idx = futures[future]
+            try:
+                sec_obj = future.result()
+                if sec_obj:
+                    results[idx] = sec_obj
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).error(f"Erro processando seção {idx}: {e}")
+
+    # Filtrar Nones e popular a lista final
+    sections = [r for r in results if r is not None]
 
     # Print de token acumulado usado durante esta execução do pipeline
     token_snapshot = get_token_report()

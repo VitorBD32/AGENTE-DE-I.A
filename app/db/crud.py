@@ -30,7 +30,7 @@ def save_document_full_relational(db: Session, pydantic_doc: SchemaDocument):
     for sec in pydantic_doc.sections:
         # Pydantic schema para as seções
         db_sec = Section(
-            id=sec.id,
+            id=f"{db_doc.id}_{sec.id}",
             document_id=db_doc.id,
             title=sec.title,
             page_range=sec.page_range,
@@ -42,7 +42,7 @@ def save_document_full_relational(db: Session, pydantic_doc: SchemaDocument):
         # 3. Iterar sobre Concepts
         for concept in sec.concepts:
             db_concept = Concept(
-                id=concept.id if hasattr(concept, 'id') and concept.id else str(uuid.uuid4()),
+                id=str(uuid.uuid4()),
                 section_id=db_sec.id,
                 name=concept.name
             )
