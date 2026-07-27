@@ -18,3 +18,7 @@ pip-audit
 pre-commit
 httpx
 psycopg2-binary
+sqlalchemy
+celery
+transformers
+torch

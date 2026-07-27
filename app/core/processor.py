@@ -1,6 +1,7 @@
 import os
 import time
 import concurrent.futures
+from datetime import datetime
 from typing import Any, List, Optional
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.pdf_ingest_layout import ingest_pdf_structured
@@ -55,8 +56,8 @@ def _normalize_quizzes(raw_questions: List[Any]) -> List[Quiz]:
     quizzes: List[Quiz] = []
     for q in raw_questions:
         if isinstance(q, dict):
-            question = q.get('question') or q.get('prompt') or ''
-            answer = q.get('answer') or q.get('correct_answer') or ''
+            question = q.get('question') or q.get('prompt') or q.get('q') or ''
+            answer = q.get('answer') or q.get('correct_answer') or q.get('a') or ''
             justification = q.get('justification') or q.get('explanation') or ''
             options = q.get('options') or q.get('choices') or []
             qtype = q.get('type') or q.get('question_type') or 'generated'
@@ -101,24 +102,38 @@ def process_pdf_to_document(
     grouped: bool = False,
     no_llm: bool = False,
     enable_rag: bool = True,  # Novo parâmetro
+    start_page: int = 1,
+    end_page: Optional[int] = None
 ) -> Document:
     pipeline_start = time.perf_counter()
     if structured:
         extraction_start = time.perf_counter()
-        doc_blocks = ingest_pdf_structured(pdf_path, extract_images=False)
+        doc_blocks = ingest_pdf_structured(
+            pdf_path, 
+            extract_images=False,
+            start_page=start_page,
+            end_page=end_page
+        )
         record_time("extract_structured", time.perf_counter() - extraction_start)
         sections_data = segment_text_from_blocks(doc_blocks.get('pages', []))
     else:
         extraction_start = time.perf_counter()
-        text = extract_text_from_pdf(pdf_path, fast=fast)
+        text = extract_text_from_pdf(
+            pdf_path, 
+            fast=fast,
+            start_page=start_page,
+            end_page=end_page
+        )
         record_time("extract_plain", time.perf_counter() - extraction_start)
         sections_data = segment_text(text)
 
-    def process_single_section(sec_data, idx: int) -> Optional[Section]:
+    def process_single_section(sec_data, idx: int, total_secs: int) -> Optional[Section]:
         section_start = time.perf_counter()
         content = sec_data.get('content', '') if isinstance(sec_data, dict) else str(sec_data)
         if not content:
             return None
+
+        print(f"[NLP] Iniciando IA na seção {idx+1}/{total_secs} ({len(content)} caracteres)...")
 
         if no_llm:
             summary = ''
@@ -128,7 +143,9 @@ def process_pdf_to_document(
         elif grouped:
             llm_start = time.perf_counter()
             batch = process_section_batch(content, fast_mode=fast)
-            record_time("llm_section_grouped", time.perf_counter() - llm_start)
+            elapsed = time.perf_counter() - llm_start
+            record_time("llm_section_grouped", elapsed)
+            print(f"[NLP] IA concluiu seção {idx+1}/{total_secs} em {elapsed:.1f}s")
             summary = batch.get('summary', '')
             concepts_raw = batch.get('concepts', [])
             cards_raw = batch.get('cards', [])
@@ -139,14 +156,18 @@ def process_pdf_to_document(
             concepts_raw = extract_concepts(content, fast=fast)
             cards_raw = generate_cards(concepts_raw)
             questions_raw = generate_structured_questions(content)
-            record_time("llm_section_full", time.perf_counter() - llm_start)
+            elapsed = time.perf_counter() - llm_start
+            record_time("llm_section_full", elapsed)
+            print(f"[NLP] IA concluiu seção {idx+1}/{total_secs} em {elapsed:.1f}s")
 
         section_id = str(sec_data.get('id', f'sec_{idx}')) if isinstance(sec_data, dict) else f'sec_{idx}'
         section_title = str(sec_data.get('title') or sec_data.get('id') or 'Seção') if isinstance(sec_data, dict) else 'Seção'
         page_range = _normalize_page_range(sec_data.get('page_range') if isinstance(sec_data, dict) else None)
 
         record_time("section_total", time.perf_counter() - section_start)
-        return Section(
+        
+        # ── Loop Reflexivo: avaliar qualidade da saída ──────────────────────
+        section_obj = Section(
             id=section_id,
             title=section_title,
             page_range=page_range,
@@ -156,6 +177,26 @@ def process_pdf_to_document(
             quizzes=_normalize_quizzes(questions_raw),
             processed_content=content,
         )
+        
+        try:
+            from app.core.agent_memory import reflect_on_section_output, save_learning
+            from app.db.database import SessionLocal
+            is_good, lessons = reflect_on_section_output(
+                summary=section_obj.summary,
+                concepts=section_obj.concepts,
+                quizzes=section_obj.quizzes,
+                cards=section_obj.mobile_cards,
+                raw_text=content,
+            )
+            if lessons:
+                db = SessionLocal()
+                for lesson in lessons:
+                    save_learning(db, lesson=lesson, category="general", source="reflexao_automatica", score=0.6)
+                db.close()
+        except Exception:
+            pass  # Não interromper o pipeline se a reflexão falhar
+        
+        return section_obj
 
     sections: List[Section] = []
     # Processamento paralelo inteligente
@@ -164,8 +205,9 @@ def process_pdf_to_document(
     workers = 2 if use_ollama else 5 
     
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        total_secs = len(sections_data)
         futures = {
-            executor.submit(process_single_section, sec_data, i): i
+            executor.submit(process_single_section, sec_data, i, total_secs): i
             for i, sec_data in enumerate(sections_data)
         }
         
@@ -191,6 +233,7 @@ def process_pdf_to_document(
         document_id=f'doc_{abs(hash(pdf_path)) % 100000}',
         title=os.path.basename(pdf_path),
         source_file=pdf_path,
+        processing_date=datetime.utcnow(),
         metadata={
             'structured': structured,
             'fast': fast,

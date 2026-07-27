@@ -1,5 +1,10 @@
 import tempfile
 import os
+import sys
+import json
+
+# Garante que o diretório raiz do projeto esteja no sys.path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -8,131 +13,305 @@ import streamlit as st
 
 from app.core.processor import process_pdf_to_document
 from app.db.database import SessionLocal, init_db
-from app.db.crud import save_document_full_relational
+from app.db.crud import save_document_full_relational, save_feedback
 
 st.set_page_config(page_title="Agente Educacional IA", page_icon="📘", layout="wide")
-st.title("Agente Educacional IA")
-st.caption("Upload de PDF para gerar resumo, conceitos, cards e quizzes.")
-
-if 'feedbacks' not in st.session_state:
-    st.session_state.feedbacks = {}
-
-def handle_feedback(sec_id: str, is_positive: int):
-    try:
-        from app.db.database import SessionLocal
-        from app.db.crud import save_feedback
-        db = SessionLocal()
-        save_feedback(db, sec_id, is_positive)
-        db.close()
-        st.session_state.feedbacks[sec_id] = "✅ Obrigado pelo feedback!"
-    except Exception as e:
-        st.session_state.feedbacks[sec_id] = f"❌ Erro ao salvar: {e}"
 
 # Garante que as tabelas existam na startup do Streamlit
 init_db()
 
-# Opções de otimização
-col1, col2 = st.columns(2)
-with col1:
-    fast_mode = st.checkbox("⚡ Modo Turbo (Processamento ultrarrápido, pula OCR lento)", value=True)
-with col2:
-    structured_mode = st.checkbox("📑 Extração Estruturada (Lento, usa Layout OCR)", value=False)
+# ──────────────────────────────────────────────────────────────────────────────
+# Estados de sessão
+# ──────────────────────────────────────────────────────────────────────────────
+if "feedbacks" not in st.session_state:
+    st.session_state.feedbacks = {}
+if "feedback_comments" not in st.session_state:
+    st.session_state.feedback_comments = {}
 
-uploaded = st.file_uploader("Envie um PDF", type=["pdf"])
-if uploaded:
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-        tmp.write(uploaded.read())
-        tmp_path = tmp.name
 
-    with st.spinner("Processando documento... Isso pode levar alguns minutos se o arquivo for muito grande."):
-        doc = process_pdf_to_document(tmp_path, structured=structured_mode, grouped=True, fast=fast_mode)
-
-    # Salvar no banco de dados PostgreSQL
+# ──────────────────────────────────────────────────────────────────────────────
+# Callbacks de Feedback
+# ──────────────────────────────────────────────────────────────────────────────
+def handle_positive_feedback(sec_id: str):
     try:
         db = SessionLocal()
-        save_document_full_relational(db, doc)
+        save_feedback(db, sec_id, is_positive=1, comment="")
         db.close()
-        st.success(f"✅ Documento processado e salvo no banco: {doc.title}")
+        st.session_state.feedbacks[sec_id] = "✅ Obrigado pelo feedback positivo!"
     except Exception as e:
-        st.warning(f"⚠️ Documento processado, mas erro ao salvar no banco: {e}")
-        st.success(f"Documento processado: {doc.title}")
-        
-    # MDE: Exportação PSM para JSON
-    col_exp1, col_exp2 = st.columns([1, 4])
-    with col_exp1:
-        import json
-        doc_json = doc.model_dump_json(indent=2)
-        st.download_button(
-            label="📦 Exportar PSM (Para Aplicativo Móvel)",
-            data=doc_json,
-            file_name=f"{doc.document_id}_psm.json",
-            mime="application/json",
-            help="Exportar o pacote JSON completo pronto para ser consumido pelo App Mobile."
-        )
-    for i, sec in enumerate(doc.sections):
-        st.markdown("---")
-        st.subheader(f"📖 Seção {i+1}")
-        
-        # Mostrar título original se parecer legível (sem palavras grudadas)
-        if sec.title and not sec.title.startswith("sec_") and " " in sec.title:
-            st.caption(f"📌 {sec.title}")
-        
-        if sec.summary:
-            st.markdown(f"> {sec.summary}")
+        st.session_state.feedbacks[sec_id] = f"❌ Erro: {e}"
 
-        tab1, tab2, tab3 = st.tabs(["🧠 Conceitos Chaves", "🃏 Flashcards", "📝 Quizzes"])
-        
-        with tab1:
-            if sec.concepts:
-                # Gerar tags HTML bonitas
-                tags_html = "".join([
-                    f"<span style='background-color: #3b82f6; color: white; padding: 6px 12px; "
-                    f"border-radius: 16px; margin-right: 8px; font-weight: bold; font-size: 14px; "
-                    f"display: inline-block; margin-bottom: 8px;'>{c.name}</span>" 
-                    for c in sec.concepts
-                ])
-                st.markdown(tags_html, unsafe_allow_html=True)
-            else:
-                st.info("Nenhum conceito extraído para esta seção.")
 
-        with tab2:
-            if sec.mobile_cards:
-                # Distribuir cards em colunas
-                num_cols = min(len(sec.mobile_cards), 3)
-                num_cols = max(num_cols, 1) # Pelo menos 1 coluna
-                cols = st.columns(num_cols)
+def handle_negative_feedback_with_comment(sec_id: str, comment: str):
+    try:
+        db = SessionLocal()
+        save_feedback(db, sec_id, is_positive=0, comment=comment)
+        db.close()
+        st.session_state.feedbacks[sec_id] = "📝 Problema registrado! O agente aprenderá com isso."
+    except Exception as e:
+        st.session_state.feedbacks[sec_id] = f"❌ Erro: {e}"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Navegação por abas principais
+# ──────────────────────────────────────────────────────────────────────────────
+main_tab1, main_tab2 = st.tabs(["📘 Processar PDF", "🧠 Memória do Agente"])
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ABA 1 — PROCESSAR PDF
+# ══════════════════════════════════════════════════════════════════════════════
+with main_tab1:
+    st.title("Agente Educacional IA")
+    st.caption("Upload de PDF para gerar resumo, conceitos, cards e quizzes com aprendizado contínuo.")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        fast_mode = st.checkbox("⚡ Modo Turbo (Processamento ultrarrápido, pula OCR lento)", value=True)
+    with col2:
+        structured_mode = st.checkbox("📑 Extração Estruturada (Lento, usa Layout OCR)", value=False)
+        
+    st.markdown("**Filtro de Páginas (Opcional)**")
+    col_p1, col_p2 = st.columns(2)
+    with col_p1:
+        start_p = st.number_input("Página Inicial", min_value=1, value=1)
+    with col_p2:
+        end_p = st.number_input("Página Final (0 = até o fim)", min_value=0, value=0)
+
+    uploaded = st.file_uploader("Envie um PDF", type=["pdf"])
+    if uploaded:
+        end_page_val = end_p if end_p > 0 else None
+        file_hash = f"{uploaded.name}_{uploaded.size}_{fast_mode}_{structured_mode}_{start_p}_{end_p}"
+        
+        if "processed_doc" not in st.session_state or st.session_state.get("current_file_hash") != file_hash:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                tmp.write(uploaded.read())
+                tmp_path = tmp.name
+
+            with st.spinner("🔄 Processando documento com autoaperfeiçoamento... Isso pode levar alguns minutos."):
+                doc = process_pdf_to_document(
+                    tmp_path, 
+                    structured=structured_mode, 
+                    grouped=True, 
+                    fast=fast_mode,
+                    start_page=start_p,
+                    end_page=end_page_val
+                )
                 
-                for idx, card in enumerate(sec.mobile_cards):
-                    with cols[idx % num_cols]:
-                        card_ui = f"💡 **{card.title}**\n\n{card.content}"
-                        if hasattr(card, 'image_prompt') and card.image_prompt:
-                            card_ui += f"\n\n*🖼️ Image Prompt: {card.image_prompt}*"
-                        st.info(card_ui)
-            else:
-                st.info("Nenhum flashcard gerado.")
+            # Salvar no banco de dados
+            try:
+                db = SessionLocal()
+                save_document_full_relational(db, doc)
+                db.close()
+                st.toast("Documento salvo no banco de dados!")
+            except Exception as e:
+                st.warning(f"⚠️ Documento processado, mas erro ao salvar no banco: {e}")
+            
+            # Guardar em session_state para não reprocessar no rerun
+            st.session_state.processed_doc = doc
+            st.session_state.current_file_hash = file_hash
+        
+        doc = st.session_state.processed_doc
+        st.success(f"✅ Documento processado: **{doc.title}**")
 
-        with tab3:
-            if sec.quizzes:
-                for idx, q in enumerate(sec.quizzes):
-                    st.markdown(f"### Questão {idx+1}")
-                    st.markdown(f"**{q.question}**")
-                    if q.options:
-                        for opt in q.options:
-                            st.markdown(f"- {opt}")
-                    
-                    with st.expander("👁️ Revelar Resposta"):
-                        st.success(f"**Resposta Correta:** {q.correct_answer}\n\n*Justificativa:* {q.justification}")
-                    st.write("") # Espaço
+        # Exportação JSON
+        col_exp1, col_exp2 = st.columns([1, 4])
+        with col_exp1:
+            doc_json = doc.model_dump_json(indent=2)
+            st.download_button(
+                label="📦 Exportar PSM (JSON Mobile)",
+                data=doc_json,
+                file_name=f"{doc.document_id}_psm.json",
+                mime="application/json",
+            )
+
+        # ── Exibir seções ──────────────────────────────────────────────────────
+        for i, sec in enumerate(doc.sections):
+            st.markdown("---")
+            st.subheader(f"📖 Seção {i+1}")
+
+            if sec.title and not sec.title.startswith("sec_") and " " in sec.title:
+                st.caption(f"📌 {sec.title}")
+
+            if sec.summary:
+                st.markdown(f"> {sec.summary}")
+
+            tab1, tab2, tab3 = st.tabs(["🧠 Conceitos Chaves", "🃏 Flashcards", "📝 Quizzes"])
+
+            with tab1:
+                if sec.concepts:
+                    tags_html = "".join([
+                        f"<span style='background-color: #3b82f6; color: white; padding: 6px 12px; "
+                        f"border-radius: 16px; margin-right: 8px; font-weight: bold; font-size: 14px; "
+                        f"display: inline-block; margin-bottom: 8px;'>{c.name}</span>"
+                        for c in sec.concepts
+                    ])
+                    st.markdown(tags_html, unsafe_allow_html=True)
+                else:
+                    st.info("Nenhum conceito extraído para esta seção.")
+
+            with tab2:
+                if sec.mobile_cards:
+                    num_cols = min(max(len(sec.mobile_cards), 1), 3)
+                    cols = st.columns(num_cols)
+                    for idx, card in enumerate(sec.mobile_cards):
+                        with cols[idx % num_cols]:
+                            card_ui = f"💡 **{card.title}**\n\n{card.content}"
+                            if hasattr(card, "image_prompt") and card.image_prompt:
+                                card_ui += f"\n\n*🖼️ {card.image_prompt}*"
+                            st.info(card_ui)
+                else:
+                    st.info("Nenhum flashcard gerado.")
+
+            with tab3:
+                if sec.quizzes:
+                    for idx, q in enumerate(sec.quizzes):
+                        st.markdown(f"### Questão {idx+1}")
+                        st.markdown(f"**{q.question}**")
+                        if q.options:
+                            for opt in q.options:
+                                st.markdown(f"- {opt}")
+                        with st.expander("👁️ Revelar Resposta"):
+                            st.success(f"**Resposta Correta:** {q.correct_answer}\n\n*Justificativa:* {q.justification}")
+                        st.write("")
+                else:
+                    st.info("Nenhum quiz gerado.")
+
+            # ── Módulo de Feedback com Aprendizado ───────────────────────────
+            st.markdown("<br>", unsafe_allow_html=True)
+            if sec.id in st.session_state.feedbacks:
+                st.caption(st.session_state.feedbacks[sec.id])
             else:
-                st.info("Nenhum quiz gerado.")
+                fb_col1, fb_col2, fb_col3 = st.columns([1, 1, 8])
+                with fb_col1:
+                    if st.button("👍 Bom", key=f"up_{sec.id}"):
+                        handle_positive_feedback(sec.id)
+                        st.rerun()
+                with fb_col2:
+                    if st.button("👎 Ruim", key=f"down_{sec.id}"):
+                        st.session_state.feedback_comments[sec.id] = "show"
                 
-        # Módulo de Ajuste e Aprendizado
-        st.markdown("<br>", unsafe_allow_html=True)
-        if sec.id in st.session_state.feedbacks:
-            st.caption(st.session_state.feedbacks[sec.id])
-        else:
-            fb_col1, fb_col2, fb_col3 = st.columns([1, 1, 8])
-            with fb_col1:
-                st.button("👍 Bom", key=f"up_{sec.id}", on_click=handle_feedback, args=(sec.id, 1))
-            with fb_col2:
-                st.button("👎 Ruim", key=f"down_{sec.id}", on_click=handle_feedback, args=(sec.id, 0))
+                # Mostrar campo de comentário se usuário clicou em 👎
+                if st.session_state.feedback_comments.get(sec.id) == "show":
+                    with st.form(key=f"comment_form_{sec.id}"):
+                        comment = st.text_area(
+                            "📝 O que estava errado? (O agente vai aprender com isso)",
+                            placeholder="Ex: Os conceitos foram muito genéricos. O quiz não fez sentido para o conteúdo...",
+                            key=f"comment_{sec.id}"
+                        )
+                        submitted = st.form_submit_button("📤 Enviar Feedback e Ensinar o Agente")
+                        if submitted:
+                            handle_negative_feedback_with_comment(sec.id, comment)
+                            st.session_state.feedback_comments[sec.id] = "done"
+                            st.rerun()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ABA 2 — MEMÓRIA DO AGENTE
+# ══════════════════════════════════════════════════════════════════════════════
+with main_tab2:
+    st.title("🧠 Memória do Agente")
+    st.caption("Lições aprendidas automaticamente e via feedback dos usuários. Estas lições são injetadas nos prompts a cada novo processamento.")
+
+    try:
+        from app.core.agent_memory import get_memory_summary, delete_learning
+        db = SessionLocal()
+        memory = get_memory_summary(db)
+        db.close()
+    except Exception as e:
+        st.error(f"Erro ao carregar memória: {e}")
+        memory = []
+
+    # Painel de métricas
+    total = len(memory)
+    auto = sum(1 for m in memory if m.get("source") == "reflexao_automatica")
+    user_fb = sum(1 for m in memory if m.get("source") == "feedback_negativo")
+    manual = sum(1 for m in memory if m.get("source") == "usuario")
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("📚 Total de Lições", total)
+    m2.metric("🤖 Reflexão Automática", auto)
+    m3.metric("👎 Feedback Negativo", user_fb)
+    m4.metric("✍️ Inseridas Manualmente", manual)
+
+    st.markdown("---")
+
+    # Botão para adicionar lição manualmente
+    with st.expander("➕ Adicionar Lição Manualmente"):
+        with st.form("manual_learning_form"):
+            new_lesson = st.text_area("Descreva a lição (regra de comportamento para o agente):",
+                                       placeholder="Ex: Sempre que o texto tiver mais de 5 páginas, priorizar resumos de no mínimo 3 sentenças.")
+            new_category = st.selectbox("Categoria:", ["general", "quiz", "concept", "summary", "card"])
+            save_btn = st.form_submit_button("💾 Salvar Lição")
+            if save_btn and new_lesson.strip():
+                try:
+                    from app.core.agent_memory import save_learning
+                    db = SessionLocal()
+                    save_learning(db, lesson=new_lesson.strip(), category=new_category, source="usuario", score=0.9)
+                    db.close()
+                    st.success("✅ Lição salva! O agente vai aprender com isso nos próximos processamentos.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Erro ao salvar: {e}")
+
+    st.markdown("---")
+
+    # Listar lições aprendidas
+    if not memory:
+        st.info("🤖 Nenhuma lição aprendida ainda. Processe um PDF e o agente começará a aprender automaticamente!")
+    else:
+        # Filtro por categoria
+        categories = ["Todas"] + list({m["category"] for m in memory})
+        filter_cat = st.selectbox("Filtrar por categoria:", categories)
+        
+        filtered = memory if filter_cat == "Todas" else [m for m in memory if m["category"] == filter_cat]
+        
+        source_emoji = {
+            "reflexao_automatica": "🤖",
+            "feedback_negativo": "👎",
+            "usuario": "✍️",
+        }
+        
+        for item in filtered:
+            emoji = source_emoji.get(item["source"], "💡")
+            badge_color = {
+                "quiz": "#f59e0b",
+                "concept": "#3b82f6",
+                "summary": "#10b981",
+                "card": "#8b5cf6",
+                "general": "#6b7280",
+            }.get(item["category"], "#6b7280")
+            
+            col_a, col_b = st.columns([10, 1])
+            with col_a:
+                st.markdown(
+                    f"{emoji} "
+                    f"<span style='background:{badge_color};color:white;padding:2px 8px;border-radius:8px;"
+                    f"font-size:12px;'>{item['category']}</span> "
+                    f"**Score: {item['score']}** | {item['created_at']}<br>"
+                    f"<small>{item['lesson'][:300]}{'...' if len(item['lesson']) > 300 else ''}</small>",
+                    unsafe_allow_html=True
+                )
+            with col_b:
+                if st.button("🗑️", key=f"del_{item['id']}", help="Remover esta lição"):
+                    try:
+                        db = SessionLocal()
+                        delete_learning(db, item["id"])
+                        db.close()
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Erro: {e}")
+            st.markdown("<hr style='margin: 6px 0; border-color: #e5e7eb'>", unsafe_allow_html=True)
+
+    # Botão de reset
+    st.markdown("---")
+    if st.button("🗑️ Limpar Toda a Memória do Agente", type="secondary"):
+        try:
+            from app.db.crud import clear_all_learnings
+            db = SessionLocal()
+            count = clear_all_learnings(db)
+            db.close()
+            st.warning(f"⚠️ {count} lições removidas. A memória do agente foi resetada.")
+            st.rerun()
+        except Exception as e:
+            st.error(f"Erro: {e}")

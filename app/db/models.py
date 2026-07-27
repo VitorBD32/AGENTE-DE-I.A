@@ -1,6 +1,9 @@
 from datetime import datetime
+# pyrefly: ignore [missing-import]
 from sqlalchemy import Column, String, DateTime, JSON, Enum, ForeignKey, Integer
+# pyrefly: ignore [missing-import]
 from sqlalchemy.ext.declarative import declarative_base
+# pyrefly: ignore [missing-import]
 from sqlalchemy.orm import relationship
 import enum
 import uuid
@@ -157,7 +160,36 @@ class Feedback(Base):
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     section_id = Column(String, ForeignKey("sections.id"), nullable=False)
     is_positive = Column(Integer)  # 1 para positivo, 0 para negativo
+    comment = Column(String, nullable=True)  # Comentário textual do usuário
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AgentLearning(Base):
+    """
+    Memória persistente de autoaperfeiçoamento do agente.
+    
+    Armazena lições aprendidas via:
+    - Reflexão automática pós-geração (heurísticas de qualidade)
+    - Feedback negativo do usuário (👎 + comentário)
+    - Regras salvas manualmente pelo usuário
+    """
+    __tablename__ = "agent_learnings"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    category = Column(String, nullable=False, default="general")
+    # Categorias possíveis: "quiz" | "concept" | "summary" | "card" | "general"
+    lesson = Column(String, nullable=False)  # Texto da lição aprendida
+    score = Column(Integer, default=5)       # Relevância 0-10 (aumenta com feedbacks correlatos)
+    source = Column(String, nullable=True)   # "feedback_negativo" | "reflexao_automatica" | "usuario"
     created_at = Column(DateTime, default=datetime.utcnow)
     
-    # Optional relationship
-    # section = relationship("Section")
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "category": self.category,
+            "lesson": self.lesson,
+            "score": self.score,
+            "source": self.source,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+

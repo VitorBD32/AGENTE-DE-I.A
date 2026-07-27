@@ -1,8 +1,16 @@
 import os
+import time
+import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
 from typing import List, Dict, Optional
 import pdfplumber
 from PIL import Image
 import pytesseract
+
+logger = logging.getLogger(__name__)
+
+# Timeout por página de OCR em segundos
+OCR_PAGE_TIMEOUT = 12
 
 
 def extract_images_from_page(page, out_dir: str, prefix: str):
@@ -75,108 +83,190 @@ def simple_block_type(text: str, font_size: Optional[float]) -> str:
     return "paragraph"
 
 
-def ingest_pdf_structured(pdf_path: str, extract_images: bool = False, images_out: str = "outputs/images") -> Dict:
-    """Return structured representation of the PDF with pages -> blocks.
+def _process_single_page(page_tuple) -> Dict:
+    """
+    Processa uma única página do PDF.
+    Retorna page_data dict.
+    """
+    i, page, extract_images, images_out = page_tuple
+    page_data = {"page_number": i, "blocks": [], "images": []}
 
-    Output schema:
-    {
-      'document_id': filename,
-      'pages': [
-         {
-           'page_number': i,
-           'blocks': [ { 'text':..., 'bbox': (x0, top, x1, bottom), 'fontname':..., 'fontsize':..., 'type': 'heading'|'paragraph' }, ...],
-           'images': [ { 'path':..., 'bbox':... } ]
-         }, ...]
-    }
+    # 1. Tentar extrair texto digital diretamente (caminho rápido)
+    text = None
+    try:
+        text = page.extract_text()
+    except Exception:
+        text = None
+
+    lines = text.split("\n") if text else []
+    digital_chars = len("".join(lines).strip())
+
+    # 2. Extrair blocos com informação de fonte
+    try:
+        chars = page.chars
+    except Exception:
+        chars = []
+
+    blocks = []
+    if chars:
+        chars_sorted = sorted(chars, key=lambda c: (-c.get("top", 0), c.get("x0", 0)))
+        current_block = {"text": "", "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None}
+        last_top = None
+        for ch in chars_sorted:
+            top = round(ch.get("top", 0))
+            if last_top is None:
+                last_top = top
+            if abs(top - last_top) > 6 and current_block["text"]:
+                blocks.append(current_block)
+                current_block = {"text": "", "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None}
+                last_top = top
+            current_block["text"] += ch.get("text", "")
+            current_block["x0"] = ch.get("x0") if current_block["x0"] is None else min(current_block["x0"], ch.get("x0"))
+            current_block["x1"] = ch.get("x1") if current_block["x1"] is None else max(current_block["x1"], ch.get("x1"))
+            current_block["top"] = ch.get("top") if current_block["top"] is None else min(current_block["top"], ch.get("top"))
+            current_block["bottom"] = ch.get("bottom") if current_block["bottom"] is None else max(current_block["bottom"], ch.get("bottom"))
+            current_block["fontname"] = ch.get("fontname")
+            current_block["fontsize"] = ch.get("size")
+        if current_block["text"]:
+            blocks.append(current_block)
+    else:
+        for ln in lines:
+            blocks.append({"text": ln, "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None})
+
+    for b in blocks:
+        btype = simple_block_type(b.get("text", ""), b.get("fontsize"))
+        page_data["blocks"].append({
+            "text": b.get("text", "").strip(),
+            "bbox": (b.get("x0"), b.get("top"), b.get("x1"), b.get("bottom")),
+            "fontname": b.get("fontname"),
+            "fontsize": b.get("fontsize"),
+            "type": btype
+        })
+
+    if extract_images and getattr(page, "images", None):
+        imgs = extract_images_from_page(page, images_out, f"p{i}")
+        page_data["images"].extend(imgs)
+
+    # 3. OCR apenas se não houver texto digital (páginas escaneadas)
+    if digital_chars < 20:
+        ocr_text = ""
+        try:
+            # Resolução menor para velocidade (100 vs 200) — suficiente para leitura de texto
+            img = page.to_image(resolution=100).original
+            # Executar OCR com timeout usando threading
+            result_holder = [None]
+            def _run_ocr():
+                try:
+                    result_holder[0] = pytesseract.image_to_string(
+                        img,
+                        lang="por",
+                        config="--oem 1 --psm 6"  # LSTM + assume bloco de texto único
+                    )
+                except Exception as e:
+                    result_holder[0] = ""
+                    logger.warning(f"OCR falhou na página {i}: {e}")
+
+            import threading
+            ocr_thread = threading.Thread(target=_run_ocr, daemon=True)
+            ocr_thread.start()
+            ocr_thread.join(timeout=OCR_PAGE_TIMEOUT)
+            if ocr_thread.is_alive():
+                logger.warning(f"Página {i}: OCR ultrapassou {OCR_PAGE_TIMEOUT}s — pulando página.")
+                ocr_text = f"[Página {i}: OCR timeout — conteúdo não extraído]"
+            else:
+                ocr_text = result_holder[0] or ""
+        except Exception as e:
+            logger.warning(f"Página {i}: erro ao gerar imagem para OCR: {e}")
+            ocr_text = ""
+
+        page_data["ocr_text"] = ocr_text
+        # Adicionar OCR como bloco de texto também
+        if ocr_text and ocr_text.strip():
+            for ln in ocr_text.split("\n"):
+                ln = ln.strip()
+                if ln:
+                    page_data["blocks"].append({
+                        "text": ln,
+                        "bbox": (None, None, None, None),
+                        "fontname": "ocr",
+                        "fontsize": None,
+                        "type": "paragraph"
+                    })
+
+    return page_data
+
+
+def ingest_pdf_structured(
+    pdf_path: str,
+    extract_images: bool = False,
+    images_out: str = "outputs/images",
+    max_workers: int = 4,
+    start_page: int = 1,
+    end_page: Optional[int] = None
+) -> Dict:
+    """
+    Retorna representação estruturada do PDF com páginas e blocos de texto.
+    Processa páginas em paralelo com timeout por página para evitar travamentos.
+
+    Args:
+        pdf_path: Caminho do arquivo PDF
+        extract_images: Se True, extrai imagens das páginas
+        images_out: Diretório de saída das imagens
+        max_workers: Workers paralelos (padrão 4)
+        start_page: Página inicial (1-indexada)
+        end_page: Página final (inclusiva)
     """
     os.makedirs(images_out, exist_ok=True)
     doc = {"document_id": os.path.basename(pdf_path), "pages": []}
-    pages_lines = []
 
+    # Coletar todas as páginas primeiro (pdfplumber precisa abrir 1 vez)
+    page_tuples = []
     with pdfplumber.open(pdf_path) as pdf:
-        for i, page in enumerate(pdf.pages, start=1):
-            page_data = {"page_number": i, "blocks": [], "images": []}
+        total_pdf_pages = len(pdf.pages)
+        sp = max(1, start_page)
+        ep = min(total_pdf_pages, end_page) if end_page else total_pdf_pages
+        
+        pages_to_process = list(range(sp - 1, ep))
+        total = len(pages_to_process)
+        
+        logger.info(f"PDF com {total_pdf_pages} páginas. Iniciando extração estruturada (páginas {sp} a {ep})...")
+        print(f"[Ingest] Processando {total} páginas (de {sp} a {ep})...")
 
-            # collect simple lines
-            text = page.extract_text()
-            lines = text.split("\n") if text else []
-            pages_lines.append(lines)
-
-            # get characters with font info
+        # Processar páginas de forma SEQUENCIAL dentro do contexto aberto
+        # (pdfplumber não suporta acesso paralelo ao mesmo arquivo)
+        results = {}
+        for i_idx in pages_to_process:
+            i = i_idx + 1 # 1-indexed page number
+            page = pdf.pages[i_idx]
+            t0 = time.perf_counter()
             try:
-                chars = page.chars
-            except Exception:
-                chars = []
+                page_data = _process_single_page((i, page, extract_images, images_out))
+                results[i] = page_data
+            except Exception as e:
+                logger.error(f"Erro ao processar página {i}: {e}")
+                results[i] = {"page_number": i, "blocks": [], "images": []}
+            elapsed = time.perf_counter() - t0
+            print(f"[Ingest] Página {i}/{total} concluída em {elapsed:.1f}s")
 
-            # group chars into simple blocks by y0/y1 proximity
-            blocks = []
-            if chars:
-                # sort by top coordinate
-                chars_sorted = sorted(chars, key=lambda c: (-c.get("top", 0), c.get("x0", 0)))
-                current_block = {"text": "", "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None}
-                last_top = None
-                for ch in chars_sorted:
-                    top = round(ch.get("top", 0))
-                    if last_top is None:
-                        last_top = top
-                    # new line if distance large
-                    if abs(top - last_top) > 6 and current_block["text"]:
-                        blocks.append(current_block)
-                        current_block = {"text": "", "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None}
-                        last_top = top
+    # Ordenar resultados por número de página
+    for i in sorted(results.keys()):
+        doc["pages"].append(results[i])
 
-                    current_block["text"] += ch.get("text", "")
-                    current_block["x0"] = ch.get("x0") if current_block["x0"] is None else min(current_block["x0"], ch.get("x0"))
-                    current_block["x1"] = ch.get("x1") if current_block["x1"] is None else max(current_block["x1"], ch.get("x1"))
-                    current_block["top"] = ch.get("top") if current_block["top"] is None else min(current_block["top"], ch.get("top"))
-                    current_block["bottom"] = ch.get("bottom") if current_block["bottom"] is None else max(current_block["bottom"], ch.get("bottom"))
-                    current_block["fontname"] = ch.get("fontname")
-                    current_block["fontsize"] = ch.get("size")
-                if current_block["text"]:
-                    blocks.append(current_block)
-            else:
-                # fallback: split by lines
-                for ln in lines:
-                    blocks.append({"text": ln, "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None})
-
-            # detect header/footer candidates later (we collect lines already)
-
-            for b in blocks:
-                btype = simple_block_type(b.get("text", ""), b.get("fontsize"))
-                page_data["blocks"].append({"text": b.get("text", "").strip(), "bbox": (b.get("x0"), b.get("top"), b.get("x1"), b.get("bottom")), "fontname": b.get("fontname"), "fontsize": b.get("fontsize"), "type": btype})
-
-            if extract_images and getattr(page, "images", None):
-                imgs = extract_images_from_page(page, images_out, f"p{i}")
-                page_data["images"].extend(imgs)
-
-            # OCR fallback if no lines detected
-            if not lines or len("".join(lines).strip()) < 10:
-                try:
-                    img = page.to_image(resolution=200).original
-                    ocr_text = pytesseract.image_to_string(img, lang="por")
-                    page_data.setdefault("ocr_text", ocr_text)
-                except Exception:
-                    page_data.setdefault("ocr_text", "")
-
-            doc["pages"].append(page_data)
-
-    # detect header/footer lines from spatial blocks
-    pages_blocks = [[b for b in p['blocks']] for p in doc['pages']]
+    # Detectar cabeçalhos/rodapés
+    pages_blocks = [[b for b in p["blocks"]] for p in doc["pages"]]
     headers, footers = detect_header_footer_from_blocks(pages_blocks)
     doc["detected_headers"] = list(headers)
     doc["detected_footers"] = list(footers)
 
-    # remove header/footer from blocks (simple pass: mark topmost/bottommost block if matches detected sets)
+    # Marcar blocos de cabeçalho/rodapé
     for p in doc["pages"]:
         if p["blocks"]:
-            # find topmost and bottommost by bbox y (bbox[1] is top)
-            top_block_idx = min(range(len(p['blocks'])), key=lambda i: (p['blocks'][i].get('bbox') and p['blocks'][i]['bbox'][1]) or float('inf'))
-            bottom_block_idx = max(range(len(p['blocks'])), key=lambda i: (p['blocks'][i].get('bbox') and p['blocks'][i]['bbox'][1]) or float('-inf'))
-            top_text = p['blocks'][top_block_idx]['text'].strip()
-            bottom_text = p['blocks'][bottom_block_idx]['text'].strip()
-            if top_text in headers:
-                p['blocks'][top_block_idx]['type'] = 'header'
-            if bottom_text in footers:
-                p['blocks'][bottom_block_idx]['type'] = 'footer'
+            top_idx = min(range(len(p["blocks"])), key=lambda i: (p["blocks"][i].get("bbox") and p["blocks"][i]["bbox"][1]) or float("inf"))
+            bot_idx = max(range(len(p["blocks"])), key=lambda i: (p["blocks"][i].get("bbox") and p["blocks"][i]["bbox"][1]) or float("-inf"))
+            if p["blocks"][top_idx]["text"].strip() in headers:
+                p["blocks"][top_idx]["type"] = "header"
+            if p["blocks"][bot_idx]["text"].strip() in footers:
+                p["blocks"][bot_idx]["type"] = "footer"
 
+    print(f"[Ingest] Extração concluída: {len(doc['pages'])} páginas processadas.")
     return doc

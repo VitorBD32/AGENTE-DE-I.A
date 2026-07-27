@@ -1,5 +1,6 @@
 import logging
 import time
+from typing import Optional
 try:
     import pytesseract
     _HAS_PYTESSERACT = True
@@ -114,7 +115,15 @@ def _worker_extract_page(args):
         return ""
 
 
-def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, return_cache_path=False):
+def extract_text_from_pdf(
+    pdf_path,
+    use_cache=True,
+    workers=None,
+    fast=False,
+    return_cache_path=False,
+    start_page: int = 1,
+    end_page: Optional[int] = None
+):
     """Extract text from PDF with improved performance:
 
     - Uses PyMuPDF (`pymupdf`) when available.
@@ -128,6 +137,8 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
         workers: number of parallel workers
         fast: if True skip OCR and image extraction
         return_cache_path: if True return path to cache file instead of reading it all
+        start_page: starting page number (1-indexed)
+        end_page: ending page number (inclusive)
 
     Returns the full text string (for backward compatibility) or cache path when `return_cache_path=True`.
     """
@@ -166,6 +177,11 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
         workers = env_workers or max(1, min((cpu_count() or 2), 8))
     # log mode
     logger.debug("extract_text_from_pdf: pdf=%s page_count=%s workers=%s fast=%s DPI=%s", pdf_path, page_count, workers, fast, PDF_DPI)
+
+    # Calculate actual page indices (0-indexed)
+    sp = max(1, start_page)
+    ep = min(page_count, end_page) if (page_count and end_page) else (end_page if end_page else (page_count or 1))
+    page_indices = list(range(sp - 1, ep))
 
     # If page_count unknown, do single-pass extraction
     if not page_count or page_count <= 1:
@@ -218,7 +234,6 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
         return "\n".join(texts)
 
     # process pages in parallel, writing incrementally to cache_file
-    page_indices = list(range(page_count))
     with ProcessPoolExecutor(max_workers=workers) as ex:
         # map preserves order; pass (pdf_path, index, fast, dpi)
         args_iter = ((pdf_path, i, fast, PDF_DPI) for i in page_indices)

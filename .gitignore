@@ -16,7 +16,7 @@ ENV/
 env.bak/
 venv.bak/
 .vscode/settings.json
-models/
+/models/
 *.log
 # build artefacts
 /build/
@@ -36,7 +36,7 @@ ENV/
 env.bak/
 venv.bak/
 .vscode/settings.json
-models/
+/models/
 *.log
 .vs/
 .vscode/
@@ -56,4 +56,7 @@ tests/fixtures/
 *.pem
 .ssh
 .credentials
-secrets.json
+# Database files
+*.db
+*.sqlite3
+chroma_db/

@@ -385,20 +385,34 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
     cleaned_text = normalize_extracted_text(section_text)
     truncated_text = truncate_text(cleaned_text, max_chars=1000 if fast_mode else 2000)
     
+    # ── Injeção de contexto: buscar lições aprendidas relevantes ──────────────
+    learning_injection = ""
+    try:
+        from app.core.agent_memory import extract_keywords_from_text, get_relevant_learnings, build_learning_prompt_injection
+        from app.db.database import SessionLocal
+        keywords = extract_keywords_from_text(truncated_text, top_k=5)
+        db = SessionLocal()
+        relevant_learnings = get_relevant_learnings(db, context_keywords=keywords, top_k=3)
+        db.close()
+        learning_injection = build_learning_prompt_injection(relevant_learnings)
+    except Exception:
+        pass  # Não bloquear o pipeline se o banco não estiver acessível
+    
     # Prompt sem exemplo de conteúdo específico para evitar papagaiamento
     prompt = (
-        "Você é um assistente educacional. Analise o TEXTO FORNECIDO abaixo e retorne um JSON.\n"
+        learning_injection  # Lições aprendidas injetadas aqui (vazio se nenhuma)
+        + "Você é um assistente educacional. Analise o TEXTO FORNECIDO abaixo e retorne um JSON.\n"
         "REGRAS:\n"
         "- O resumo DEVE ser sobre o conteúdo do texto fornecido.\n"
         "- Os conceitos DEVEM ser termos que aparecem no texto.\n"
         "- Gere 5 PERGUNTAS (questions) que possam ser respondidas pelo texto.\n"
         "- Os cards DEVEM explicar conceitos do texto e incluir um 'image_prompt' curto em inglês descrevendo uma imagem visual para ilustrar o card.\n"
         "- NÃO copie os exemplos de formato, gere conteúdo NOVO baseado no texto.\n\n"
-        "Formato do JSON (substitua os valores pelos do texto):\n"
-        '{"summary": "[seu resumo aqui]", '
-        '"concepts": ["[termo1]", "[termo2]", "[termo3]"], '
-        '"questions": [{"q": "[pergunta 1]", "a": "[resposta 1]"}, {"q": "[pergunta 2]", "a": "[resposta 2]"}, {"q": "[pergunta 3]", "a": "[resposta 3]"}, {"q": "[pergunta 4]", "a": "[resposta 4]"}, {"q": "[pergunta 5]", "a": "[resposta 5]"}], '
-        '"cards": [{"title": "[conceito]", "body": "[explicação]", "image_prompt": "[descrição visual em inglês para AI image generator]"}]}\n\n'
+        "Formato do JSON (CRIE CONTEÚDO NOVO INSPIRADO NO TEXTO):\n"
+        '{"summary": "escreva um resumo do texto", '
+        '{"concepts": ["termoA", "termoB", "termoC"], '
+        '{"questions": [{"q": "escreva a pergunta 1", "a": "escreva a resposta 1"}, {"q": "escreva a pergunta 2", "a": "escreva a resposta 2"}], '
+        '{"cards": [{"title": "termo chave", "body": "explicação curta", "image_prompt": "english visual description"}]}\n\n'
         f"TEXTO FORNECIDO:\n{truncated_text}"
     )
     
@@ -414,16 +428,24 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
     parsed = extract_first_json_object(raw)
     if isinstance(parsed, dict) and 'summary' in parsed:
         summary = parsed.get('summary', '')
-        # Verificar se o modelo papagaiou o placeholder
-        if '[seu resumo' in summary.lower() or not summary:
+        # Verificar se o modelo papagaiou o placeholder ou falhou miseravelmente
+        if 'escreva um resumo' in summary.lower() or 'seu resumo' in summary.lower() or not summary.strip():
             summary = truncated_text[:200] + '...'
+            
+        concepts_extracted = [c for c in parsed.get('concepts', [])[:5] if isinstance(c, str) and c.strip() and 'termo' not in c.lower()]
+        questions_extracted = [q for q in parsed.get('questions', [])[:5] if isinstance(q, dict) and q.get('q') and 'escreva' not in q.get('q', '').lower()]
+        cards_extracted = [c for c in parsed.get('cards', [])[:3] if isinstance(c, dict) and c.get('title') and 'termo chave' not in c.get('title', '').lower()]
         
-        return {
-            'summary': summary,
-            'concepts': [c for c in parsed.get('concepts', [])[:5] if isinstance(c, str) and '[' not in c],
-            'questions': [q for q in parsed.get('questions', [])[:5] if isinstance(q, dict) and q.get('q')],
-            'cards': [c for c in parsed.get('cards', [])[:3] if isinstance(c, dict) and c.get('title')],
-        }
+        # Se os conceitos, perguntas e cards estiverem vazios, isso indica um JSON inútil (papagaiamento), então caímos pro fallback
+        if not concepts_extracted and not questions_extracted and not cards_extracted:
+            pass # Pula pro fallback abaixo
+        else:
+            return {
+                'summary': summary,
+                'concepts': concepts_extracted,
+                'questions': questions_extracted,
+                'cards': cards_extracted,
+            }
     
     # Fallback robusto: gera conceitos e resumo localmente
     concepts = extract_concepts_fast(cleaned_text, 3)
