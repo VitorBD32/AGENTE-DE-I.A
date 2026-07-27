@@ -53,6 +53,7 @@ def _normalize_cards(raw_cards: List[Any]) -> List[MobileCard]:
 
 
 def _normalize_quizzes(raw_questions: List[Any]) -> List[Quiz]:
+    from app.pipelines.pdf_ingest import clean_ocr_text
     quizzes: List[Quiz] = []
     for q in raw_questions:
         if isinstance(q, dict):
@@ -68,12 +69,21 @@ def _normalize_quizzes(raw_questions: List[Any]) -> List[Quiz]:
             options = []
             qtype = 'generated'
 
+        clean_q = clean_ocr_text(str(question))
+        clean_a = clean_ocr_text(str(answer))
+        clean_j = clean_ocr_text(str(justification))
+        clean_opts = [clean_ocr_text(str(o)) for o in options]
+
+        # Se justificativa ficou vazia, construir a partir da resposta/contexto
+        if not clean_j and clean_a:
+            clean_j = f"Fundamentado no seguinte trecho extraído do PDF: \"{clean_a}\""
+
         quizzes.append(Quiz(
-            question=question.strip(),
+            question=clean_q.strip(),
             type=qtype,
-            options=list(options),
-            correct_answer=str(answer).strip(),
-            justification=str(justification).strip(),
+            options=clean_opts,
+            correct_answer=clean_a.strip(),
+            justification=clean_j.strip(),
         ))
     return quizzes
 
@@ -164,8 +174,22 @@ def process_pdf_to_document(
         section_title = str(sec_data.get('title') or sec_data.get('id') or 'Seção') if isinstance(sec_data, dict) else 'Seção'
         page_range = _normalize_page_range(sec_data.get('page_range') if isinstance(sec_data, dict) else None)
 
-        record_time("section_total", time.perf_counter() - section_start)
-        
+        # ── Enriquecimento Web (Pesquisa em Fontes Confiáveis) ─────────────
+        web_info = None
+        try:
+            from app.pipelines.web_enrichment import fetch_web_enrichment
+            search_term = None
+            norm_concepts = _normalize_concepts(concepts_raw)
+            if norm_concepts:
+                search_term = norm_concepts[0].name
+            elif section_title and not section_title.startswith("sec_"):
+                search_term = section_title
+
+            if search_term:
+                web_info = fetch_web_enrichment(search_term)
+        except Exception as e:
+            logger.debug(f"Falha ao buscar enriquecimento web: {e}")
+
         # ── Loop Reflexivo: avaliar qualidade da saída ──────────────────────
         section_obj = Section(
             id=section_id,
@@ -176,6 +200,7 @@ def process_pdf_to_document(
             mobile_cards=_normalize_cards(cards_raw),
             quizzes=_normalize_quizzes(questions_raw),
             processed_content=content,
+            web_enrichment=web_info,
         )
         
         try:

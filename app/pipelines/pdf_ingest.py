@@ -26,31 +26,56 @@ logger = logging.getLogger(__name__)
 
 
 def clean_ocr_text(text: str) -> str:
-    """Clean OCR-extracted text by normalizing tabs, spaces, and line breaks.
+    """Limpa texto extraído de PDF corrigindo artefatos de OCR e layout:
 
-    - Replace tabs with single spaces
-    - Normalize multiple spaces to single space
-    - Remove excessive line breaks while preserving paragraph structure
-    - Strip leading/trailing whitespace
+    - Reúne palavras hifenizadas em quebras de linha (ex: "seguri-\n dade" → "segurança")
+    - Elimina legendas de figuras, tabelas e quadros intercaladas no meio do texto
+    - Remove resíduos de OCR (ex: "w mte:", "w ", letras isoladas como "composta F")
+    - Reúne frases interrompidas por quebras de coluna/linha sem pontuação final
+    - Remove duplicidades de artigos causadas por quebra de página ("foi \n o substituído" → "foi substituído")
     """
     if not text:
         return text
 
-    # Replace tabs with spaces
     text = text.replace('\t', ' ')
 
-    # Normalize multiple spaces to single space
-    text = re.sub(r' +', ' ', text)
+    # 1. Reunir palavras hifenizadas divididas em fim de linha
+    text = re.sub(r'(\w+)-\s*\n\s*(\w+)', r'\1\2', text)
+    text = re.sub(r'(\w+)-\s+(\w+)', r'\1\2', text)
 
-    # Normalize line breaks: multiple consecutive newlines to double newline (paragraph separator)
-    text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)
+    # 2. Remover legendas de figuras, tabelas e quadros intercaladas no texto
+    text = re.sub(r'(?:Figura|Tabela|Quadro)\s+\d+\s*:[^\n.]*', '', text, flags=re.IGNORECASE)
 
-    # Remove trailing spaces from each line
-    lines = [line.rstrip() for line in text.split('\n')]
-    text = '\n'.join(lines)
+    # 3. Remover resíduos comuns de OCR (ex: "w mte:", "w ", letras isoladas no fim de linha)
+    text = re.sub(r'\b[wW]\s+mte:\s*', '', text)
+    text = re.sub(r'\b[wW]\s+(?=[A-Za-zÀ-ú])', '', text)
+    text = re.sub(r'\s+\b[A-Za-z]\b(?=\s*\n|\s*$)', '', text)
 
-    # Strip overall leading/trailing whitespace
+    # 4. Remover duplicidades de artigos causadas por quebra de página ("foi \n o substituído" → "foi substituído")
+    text = re.sub(r'\b(\w+)\s+[oO]\s+(substituíd[oa]|criad[oa]|feita?|utilizad[oa]|desenvolvid[oa])\b', r'\1 \2', text)
+
+    # 5. Juntar frases interrompidas por quebra de linha sem pontuação
+    lines = [l.strip() for l in text.split('\n') if l.strip()]
+    merged_lines = []
+    for line in lines:
+        if not merged_lines:
+            merged_lines.append(line)
+        else:
+            prev_line = merged_lines[-1]
+            # Se a linha anterior não termina com pontuação forte (.!? :), une com a linha atual
+            if not re.search(r'[.!?:]$', prev_line):
+                merged_lines[-1] = prev_line + " " + line
+            else:
+                merged_lines.append(line)
+
+    text = "\n\n".join(merged_lines)
+
+    # 6. Normalizar múltiplos espaços seguidos
+    text = re.sub(r'[ \t]+', ' ', text)
+    text = re.sub(r'\n{3,}', '\n\n', text)
+
     return text.strip()
+
 
 
 def _worker_extract_page(args):

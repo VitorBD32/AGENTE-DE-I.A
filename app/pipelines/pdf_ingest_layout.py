@@ -6,6 +6,7 @@ from typing import List, Dict, Optional
 import pdfplumber
 from PIL import Image
 import pytesseract
+from app.pipelines.pdf_ingest import clean_ocr_text
 
 logger = logging.getLogger(__name__)
 
@@ -101,37 +102,58 @@ def _process_single_page(page_tuple) -> Dict:
     lines = text.split("\n") if text else []
     digital_chars = len("".join(lines).strip())
 
-    # 2. Extrair blocos com informação de fonte
-    try:
-        chars = page.chars
-    except Exception:
-        chars = []
-
+    # 2. Extrair palavras e blocos preservando espaços e fluxo de texto
     blocks = []
-    if chars:
-        chars_sorted = sorted(chars, key=lambda c: (-c.get("top", 0), c.get("x0", 0)))
-        current_block = {"text": "", "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None}
+    try:
+        words = page.extract_words(use_text_flow=True, keep_blank_chars=False)
+    except Exception:
+        words = []
+
+    if words:
+        # Agrupar palavras por linha (baseado em proximidade do 'top')
+        words_sorted = sorted(words, key=lambda w: (round(w.get("top", 0) / 4) * 4, w.get("x0", 0)))
+        current_line_words = []
         last_top = None
-        for ch in chars_sorted:
-            top = round(ch.get("top", 0))
+
+        for w in words_sorted:
+            w_top = round(w.get("top", 0) / 4) * 4
             if last_top is None:
-                last_top = top
-            if abs(top - last_top) > 6 and current_block["text"]:
-                blocks.append(current_block)
-                current_block = {"text": "", "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None}
-                last_top = top
-            current_block["text"] += ch.get("text", "")
-            current_block["x0"] = ch.get("x0") if current_block["x0"] is None else min(current_block["x0"], ch.get("x0"))
-            current_block["x1"] = ch.get("x1") if current_block["x1"] is None else max(current_block["x1"], ch.get("x1"))
-            current_block["top"] = ch.get("top") if current_block["top"] is None else min(current_block["top"], ch.get("top"))
-            current_block["bottom"] = ch.get("bottom") if current_block["bottom"] is None else max(current_block["bottom"], ch.get("bottom"))
-            current_block["fontname"] = ch.get("fontname")
-            current_block["fontsize"] = ch.get("size")
-        if current_block["text"]:
-            blocks.append(current_block)
+                last_top = w_top
+            if abs(w_top - last_top) > 4 and current_line_words:
+                line_text = " ".join([cw["text"] for cw in current_line_words])
+                line_text = clean_ocr_text(line_text)
+                if line_text:
+                    blocks.append({
+                        "text": line_text,
+                        "x0": min(cw["x0"] for cw in current_line_words),
+                        "top": min(cw["top"] for cw in current_line_words),
+                        "x1": max(cw["x1"] for cw in current_line_words),
+                        "bottom": max(cw["bottom"] for cw in current_line_words),
+                        "fontname": current_line_words[0].get("fontname"),
+                        "fontsize": current_line_words[0].get("size"),
+                    })
+                current_line_words = []
+                last_top = w_top
+            current_line_words.append(w)
+
+        if current_line_words:
+            line_text = " ".join([cw["text"] for cw in current_line_words])
+            line_text = clean_ocr_text(line_text)
+            if line_text:
+                blocks.append({
+                    "text": line_text,
+                    "x0": min(cw["x0"] for cw in current_line_words),
+                    "top": min(cw["top"] for cw in current_line_words),
+                    "x1": max(cw["x1"] for cw in current_line_words),
+                    "bottom": max(cw["bottom"] for cw in current_line_words),
+                    "fontname": current_line_words[0].get("fontname"),
+                    "fontsize": current_line_words[0].get("size"),
+                })
     else:
         for ln in lines:
-            blocks.append({"text": ln, "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None})
+            cleaned_ln = clean_ocr_text(ln)
+            if cleaned_ln:
+                blocks.append({"text": cleaned_ln, "x0": None, "top": None, "x1": None, "bottom": None, "fontname": None, "fontsize": None})
 
     for b in blocks:
         btype = simple_block_type(b.get("text", ""), b.get("fontsize"))

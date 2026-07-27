@@ -6,6 +6,7 @@ import atexit
 import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from app.pipelines.pdf_ingest import clean_ocr_text
 
 # lazy-loaded embedding/model manager to avoid heavy imports at module import time
 _embed_model = None
@@ -130,10 +131,10 @@ def truncate_text(text: str, max_chars: int = 2000) -> str:
     return text[:max_chars].rsplit(' ', 1)[0] + '...'  # cut at word boundary
 
 def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
-    """Segment blocks (from ingest_pdf_structured) into logical sections using heading heuristics.
+    """Segment blocks (from ingest_pdf_structured) into logical topic sections.
 
     Input: pages_blocks = list of pages {'page_number', 'blocks': [ ... ]}
-    Output: list of sections: {id, title, content, page_range}
+    Output: list of topic sections: {id, title, content, page_range}
     """
     sections = []
     sec_id = 0
@@ -148,53 +149,75 @@ def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
             if not text:
                 continue
 
-            # Enhanced heading detection: type == 'heading' OR heuristics
+            text = clean_ocr_text(text)
             is_heading = (b.get('type') == 'heading' or
-                         detect_heading_heuristic(text, b.get('fontsize', 0)))
+                          detect_heading_heuristic(text, b.get('fontsize', 0)))
 
-            if is_heading:
-                # Save previous section if exists
-                if current_title and current_content:
+            word_count = sum(len(c.split()) for c in current_content)
+
+            # Só divide em novo tópico se o tópico anterior já tiver substância (pelo menos 120 palavras)
+            if is_heading and word_count >= 120:
+                if current_content:
                     sections.append({
                         'id': f'sec_{sec_id}',
-                        'title': current_title,
-                        'content': '\n'.join(current_content),
+                        'title': current_title or f"Tópico {sec_id + 1}",
+                        'content': '\n\n'.join(current_content),
                         'page_range': [start_page, page_num]
                     })
                     sec_id += 1
 
-                # Start new section
                 current_title = text
                 current_content = []
                 start_page = page_num
+            elif is_heading and not current_content:
+                current_title = text
+                start_page = page_num
             else:
-                # Add to current section content
+                if not start_page:
+                    start_page = page_num
                 current_content.append(text)
 
-    # Add final section
-    if current_title and current_content:
+    # Adicionar tópico final
+    if current_content:
         sections.append({
             'id': f'sec_{sec_id}',
-            'title': current_title,
-            'content': '\n'.join(current_content),
-            'page_range': [start_page, page_num]
+            'title': current_title or f"Tópico {sec_id + 1}",
+            'content': '\n\n'.join(current_content),
+            'page_range': [start_page, pages_blocks[-1]['page_number'] if pages_blocks else start_page]
         })
 
-    # If no sections found, create one big section
+    # Se não identificou cabeçalhos, agrupar o texto em tópicos por volume de palavras
     if not sections:
-        all_content = []
+        all_blocks = []
         for p in pages_blocks:
             for b in p.get('blocks', []):
-                text = b.get('text', '').strip()
-                if text:
-                    all_content.append(text)
-        sections = [{
-            'id': 'sec_1',
-            'title': 'Conteúdo Principal',
-            'content': '\n'.join(all_content),
-            'page_range': [pages_blocks[0]['page_number'] if pages_blocks else 1,
-                          pages_blocks[-1]['page_number'] if pages_blocks else 1]
-        }]
+                txt = clean_ocr_text(b.get('text', '').strip())
+                if txt:
+                    all_blocks.append((txt, p.get('page_number')))
+
+        sections = []
+        curr = []
+        sp = all_blocks[0][1] if all_blocks else 1
+        sec_idx = 0
+        for txt, pnum in all_blocks:
+            curr.append(txt)
+            if sum(len(c.split()) for c in curr) >= 400:
+                sections.append({
+                    'id': f'sec_{sec_idx}',
+                    'title': curr[0][:60] + "..." if len(curr[0]) > 60 else curr[0],
+                    'content': '\n\n'.join(curr),
+                    'page_range': [sp, pnum]
+                })
+                sec_idx += 1
+                curr = []
+                sp = pnum
+        if curr:
+            sections.append({
+                'id': f'sec_{sec_idx}',
+                'title': curr[0][:60] + "..." if len(curr[0]) > 60 else curr[0],
+                'content': '\n\n'.join(curr),
+                'page_range': [sp, all_blocks[-1][1] if all_blocks else sp]
+            })
 
     return sections
 
@@ -231,18 +254,115 @@ def detect_heading_heuristic(text: str, fontsize: float) -> bool:
 
 
 def segment_text(text: str) -> List[dict]:
-    """Backward-compatible API: segment plain text into sections (previous behavior)."""
-    sections = text.split('\n\n')
-    cleaned = [s.strip() for s in sections if s.strip()]
-    return [{"id": f"sec_{i}", "content": sec} for i, sec in enumerate(cleaned)]
+    """Segment plain text into cohesive topic-based sections (300-600 words per topic).
+
+    Identifies topic headers (e.g. '1. Introdução', 'Capítulo 2', etc.) and groups
+    paragraphs into meaningful thematic sections rather than single-sentence fragments.
+    """
+    if not text or not text.strip():
+        return []
+
+    lines = [clean_ocr_text(l) for l in text.split('\n') if l.strip()]
+    sections = []
+    current_title = None
+    current_paragraphs = []
+    sec_idx = 0
+
+    heading_regex = re.compile(
+        r'^(?:'
+        r'(?:\d+\.){1,3}\s+[A-ZÀ-Ú].*|'  # 1. Título, 1.1 Subtítulo
+        r'(?:Capítulo|Seção|Tópico|Quadro|Parte)\s+\d+.*|'  # Capítulo 1
+        r'[0-9]+\s+-[A-ZÀ-Ú].*|'  # 1 - Título
+        r'[A-ZÀ-Ú\s]{4,60}$'  # TÍTULO EM MAIÚSCULAS
+        r')',
+        re.IGNORECASE
+    )
+
+    for line in lines:
+        is_topic_header = bool(heading_regex.match(line)) and len(line) < 90
+
+        # Se for um novo cabeçalho de tópico ou o bloco atual ficou suficientemente denso (> 350 palavras)
+        word_count = sum(len(p.split()) for p in current_paragraphs)
+
+        if (is_topic_header and word_count > 100) or (word_count >= 400):
+            if current_paragraphs:
+                topic_name = current_title or (current_paragraphs[0][:60] + "..." if current_paragraphs else f"Tópico {sec_idx + 1}")
+                sections.append({
+                    "id": f"sec_{sec_idx}",
+                    "title": topic_name.strip(),
+                    "content": "\n\n".join(current_paragraphs)
+                })
+                sec_idx += 1
+                current_paragraphs = []
+
+            if is_topic_header:
+                current_title = line
+                continue
+
+        if is_topic_header and not current_paragraphs:
+            current_title = line
+        else:
+            current_paragraphs.append(line)
+
+    # Adicionar a última seção restante
+    if current_paragraphs:
+        topic_name = current_title or (current_paragraphs[0][:60] + "..." if len(current_paragraphs[0]) > 60 else current_paragraphs[0])
+        sections.append({
+            "id": f"sec_{sec_idx}",
+            "title": topic_name.strip(),
+            "content": "\n\n".join(current_paragraphs)
+        })
+
+    # Se o texto for muito curto e não gerou seções suficientes, retornar como 1 único tópico coeso
+    if not sections and lines:
+        sections = [{
+            "id": "sec_0",
+            "title": "Conteúdo do Documento",
+            "content": "\n\n".join(lines)
+        }]
+
+    return sections
 
 def extract_concepts_fast(section_text: str, top_k: int = 5) -> List[str]:
-    """Fast concept extraction using only regex and frequency (no embeddings)."""
-    stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre","mais","como","que","uma","isso","esse","essa"])
-    words = re.findall(r'\w+', section_text.lower())
-    words = [w for w in words if len(w) > 4 and w not in stopwords and not w.isnumeric()]
-    counts = Counter(words)
-    return [w for w,_ in counts.most_common(top_k)]
+    """Extract key technical concepts, prioritizing multi-word domain phrases."""
+    stopwords = set([
+        "a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre","mais","como","que","uma","um","uns","umas","isso","esse","essa","este","esta","estes","estas","ser","ter","ir","ver","dar","saber","querer","lhe","te","me","se","nos","lhes","vos","historicamente","segundo","conforme","assim","dessa","forma","deste","modo","parte","tipo","tipos",
+        "capítulo","capitulo","seção","secao","figura","tabela","quadro","apresenta","fundamentos","exemplo","exemplos","texto","documento","autor","autores","página","pagina","artigo","estudo","análise","analise"
+    ])
+
+    # 1. Extrair termos técnicos compostos (ex: "Smart Contracts", "SWC Registry", "Contratos Inteligentes")
+    multi_word_terms = re.findall(r'\b[A-Z][a-zA-Z0-9\-\']+(?:\s+[A-Z][a-zA-Z0-9\-\']+)+\b', section_text)
+    
+    # 2. Extrair frases substantivas em português (ex: "redes permissionadas", "automação contratual")
+    phrase_pattern = r'\b([a-zA-ZáàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ]{4,}\s+(?:de\s+|da\s+|do\s+|dos\s+|das\s+|e\s+)?[a-zA-ZáàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ]{4,})\b'
+    phrases = re.findall(phrase_pattern, section_text)
+    
+    valid_phrases = []
+    for term in multi_word_terms + phrases:
+        cleaned_term = clean_ocr_text(term.strip())
+        words_in_term = [w.lower() for w in cleaned_term.split()]
+        if len(words_in_term) >= 2 and not any(w in stopwords for w in words_in_term):
+            # Formatar bonito (Title Case se for acrônimo/termo em inglês)
+            if cleaned_term.isupper() or any(w[0].isupper() for w in cleaned_term.split()):
+                valid_phrases.append(cleaned_term)
+            else:
+                valid_phrases.append(cleaned_term.capitalize())
+
+    # 3. Termos únicos longos (mínimo 5 letras, não genéricos)
+    single_words = re.findall(r'\b[a-zA-ZáàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ]{5,}\b', section_text.lower())
+    valid_singles = [w.capitalize() for w in single_words if w not in stopwords]
+
+    phrase_counts = Counter(valid_phrases)
+    word_counts = Counter(valid_singles)
+
+    # Priorizar termos compostos multi-palavras
+    concepts = [p for p, _ in phrase_counts.most_common(top_k)]
+    if len(concepts) < top_k:
+        for w, _ in word_counts.most_common(top_k):
+            if not any(w.lower() in c.lower() for c in concepts) and len(concepts) < top_k:
+                concepts.append(w)
+
+    return concepts if concepts else ["Conteúdo Principal"]
 
 def extract_concepts(section_text: str, top_k: int = 5, fast: bool = False) -> List[str]:
     """Enhanced concept extraction using embeddings and clustering for better relevance.
@@ -447,18 +567,78 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
                 'cards': cards_extracted,
             }
     
-    # Fallback robusto: gera conceitos e resumo localmente
-    concepts = extract_concepts_fast(cleaned_text, 3)
-    sentences = re.split(r'(?<=[.!?])\s+', truncated_text)
-    fallback_summary = ' '.join(sentences[:3]) if sentences else truncated_text[:200]
-    
-    # Gera quizzes e cards básicos a partir dos conceitos
+    # ── Fallback inteligente: extrai conteúdo refinado com respostas completas ──
+    cleaned_full = clean_ocr_text(cleaned_text)
+    # Dividir em sentenças completas por pontuação
+    raw_sentences = [clean_ocr_text(s) for s in re.split(r'(?<=[.!?])\s+', cleaned_full) if len(s.strip()) > 25]
+
+    # Filtrar apenas sentenças gramaticalmente completas (mínimo 7 palavras, evita títulos/fragmentos soltos)
+    valid_sentences = [s for s in raw_sentences if len(s.split()) >= 7 and not s.endswith(':')]
+    if not valid_sentences:
+        valid_sentences = [s for s in raw_sentences if len(s.split()) >= 4]
+    if not valid_sentences:
+        valid_sentences = [cleaned_full[:250]] if cleaned_full else ["Conteúdo descritivo do trecho."]
+
+    concepts = extract_concepts_fast(cleaned_full, 5)
+    fallback_summary = ' '.join(valid_sentences[:2])
+
+    question_templates = [
+        "De acordo com o texto, qual é a definição e contextualização do conceito de '{concept}'?",
+        "Qual é a função técnica ou a relevância de '{concept}' apresentada no documento?",
+        "Em relação a '{concept}', qual das alternativas reflete com precisão o conteúdo do texto?",
+        "Com base no trecho analisado, qual papel '{concept}' desempenha no sistema descritivo?",
+        "Segundo a documentação, como se caracteriza o impacto de '{concept}' no tema estudado?"
+    ]
+
     fallback_questions = []
     fallback_cards = []
-    for concept in concepts:
-        fallback_questions.append({'q': f'O que é {concept}?', 'a': f'Conceito abordado no texto sobre {concept}.'})
-        fallback_cards.append({'title': concept.capitalize(), 'body': f'Termo-chave identificado no documento.', 'image_prompt': f'A simple illustration of {concept}'})
-    
+    used_answers = set()
+
+    for i, concept in enumerate(concepts[:5]):
+        # Se o conceito for um fragmento único muito curto (ex: "Smart"), tentar expandir no contexto
+        concept_clean = concept
+        if len(concept_clean.split()) == 1 and len(concept_clean) < 6:
+            # Buscar palavra composta no texto
+            matching_phrases = re.findall(rf'\b[A-Za-z0-9\-\']*\s*{re.escape(concept_clean)}\s*[A-Za-z0-9\-\']*\b', cleaned_full, re.IGNORECASE)
+            if matching_phrases and len(matching_phrases[0].strip().split()) > 1:
+                concept_clean = clean_ocr_text(matching_phrases[0].strip()).title()
+
+        # Procurar sentença completa ainda não utilizada que contenha o conceito
+        candidate_sentence = None
+        for s in valid_sentences:
+            if concept.lower() in s.lower() and s not in used_answers:
+                candidate_sentence = s
+                break
+
+        # Se não achou com o conceito, pegar a próxima sentença válida ainda não usada
+        if not candidate_sentence:
+            for s in valid_sentences:
+                if s not in used_answers:
+                    candidate_sentence = s
+                    break
+
+        # Se todas já foram usadas, limitar quantidade para evitar duplicação
+        if not candidate_sentence:
+            if len(fallback_questions) >= max(1, len(valid_sentences)):
+                break
+            candidate_sentence = valid_sentences[i % len(valid_sentences)]
+
+        used_answers.add(candidate_sentence)
+        q_template = question_templates[len(fallback_questions) % len(question_templates)]
+        q_title = q_template.format(concept=concept_clean)
+
+        fallback_questions.append({
+            'q': q_title,
+            'a': candidate_sentence,
+            'justification': f"Esta resposta baseia-se diretamente na explicação fornecida no documento: \"{candidate_sentence}\". O trecho fundamenta os aspectos centrais do tema."
+        })
+
+        fallback_cards.append({
+            'title': concept_clean,
+            'body': candidate_sentence[:220],
+            'image_prompt': f'A clear visual diagram of {concept_clean}'
+        })
+
     return {
         'summary': fallback_summary,
         'concepts': concepts,
@@ -560,37 +740,49 @@ def generate_structured_questions(section_text: str) -> List[dict]:
         if len(valid_questions) >= 3:  # At least 3 valid questions
             return valid_questions[:6]  # Limit total
 
-    # Fallback: generate questions based on concepts
+    # Fallback: gera perguntas a partir de sentenças REAIS do texto
     fallback_questions = []
+    cleaned_full = clean_ocr_text(truncated_text)
+    sentences = [clean_ocr_text(s) for s in re.split(r'(?<=[.!?])\s+', cleaned_full) if len(s.strip()) > 30]
+
     for i, concept in enumerate(concepts[:4]):
-        # Multiple choice for concepts
+        # Achar sentença do texto sobre o conceito
+        context = next((s for s in sentences if concept.lower() in s.lower()), "")
+        if not context and i < len(sentences):
+            context = sentences[i]
+
+        context = clean_ocr_text(context)
+
+        # Dissertativa usando frase real
         fallback_questions.append({
-            'question': f"Explique o conceito de '{concept}' em suas próprias palavras.",
+            'question': f"De acordo com o texto, como se explica o conceito de '{concept}'?",
             'type': 'essay',
-            'answer': f"Definição e explicação do conceito {concept} baseada no contexto do texto.",
-            'justification': 'Avaliar compreensão e capacidade de síntese do conceito.'
+            'answer': context if context else f"Conceito abordado no documento.",
+            'justification': f"Comprovado no seguinte trecho do PDF: \"{context[:150]}\"" if context else "Baseado na análise textual."
         })
 
-        # Simple multiple choice
+        # Múltipla escolha com a resposta correta sendo o trecho real
+        option_text = context[:120] if context else f"Conceito central relacionado ao tema do documento"
         fallback_questions.append({
-            'question': f"Qual das seguintes opções melhor descreve '{concept}'?",
+            'question': f"Qual afirmação abaixo traduz com precisão o que o texto relata sobre '{concept}'?",
             'type': 'multiple_choice',
             'options': [
-                f"A) {concept} é um conceito fundamental explicado no texto",
-                "B) Alternativa incorreta relacionada ao tema",
-                "C) Alternativa genérica incorreta",
-                "D) Nenhuma das anteriores"
+                f"A) {option_text}",
+                f"B) O texto afirma que {concept} não tem aplicação prática.",
+                f"C) {concept} é apresentado como um elemento obsoleto.",
+                f"D) Nenhuma das alternativas anteriores corresponde ao texto."
             ],
             'answer': 'A',
-            'justification': f'Baseado na explicação de {concept} no texto fornecido.'
+            'justification': f"Confirmado diretamente no documento: \"{context[:150]}\"" if context else f"Baseado na leitura do texto."
         })
 
     return fallback_questions[:6] if fallback_questions else [{
-        'question': 'O que é abordado neste texto?',
+        'question': 'Qual o objetivo principal do texto analisado?',
         'type': 'essay',
-        'answer': 'O texto discute conceitos e informações específicas.',
-        'justification': 'Questão básica para avaliar leitura compreensiva.'
+        'answer': sentences[0] if sentences else 'Consulte o texto completo para detalhes.',
+        'justification': f"Trecho inicial do documento: \"{sentences[0][:150]}\"" if sentences else "Análise do texto completo."
     }]
+
 
 
 def generate_structured_questions_with_rag(

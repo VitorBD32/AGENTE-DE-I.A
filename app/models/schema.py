@@ -26,6 +26,7 @@ class Section(BaseModel):
     mobile_cards: List[MobileCard]
     quizzes: List[Quiz]
     processed_content: Optional[str] = None
+    web_enrichment: Optional[dict] = None
 
 class Document(BaseModel):
     document_id: str

@@ -125,18 +125,17 @@ with main_tab1:
                 mime="application/json",
             )
 
-        # ── Exibir seções ──────────────────────────────────────────────────────
+        # ── Exibir tópicos do documento ────────────────────────────────────────
         for i, sec in enumerate(doc.sections):
             st.markdown("---")
-            st.subheader(f"📖 Seção {i+1}")
-
-            if sec.title and not sec.title.startswith("sec_") and " " in sec.title:
-                st.caption(f"📌 {sec.title}")
+            page_range_str = f" (Páginas {sec.page_range[0]}-{sec.page_range[1]})" if sec.page_range else ""
+            display_title = sec.title if (sec.title and not sec.title.startswith("sec_")) else f"Conteúdo Temático {i+1}"
+            st.subheader(f"📍 Tópico {i+1}: {display_title}{page_range_str}")
 
             if sec.summary:
                 st.markdown(f"> {sec.summary}")
 
-            tab1, tab2, tab3 = st.tabs(["🧠 Conceitos Chaves", "🃏 Flashcards", "📝 Quizzes"])
+            tab1, tab2, tab3, tab4 = st.tabs(["🧠 Conceitos Chaves", "🃏 Flashcards", "📝 Quizzes", "🎓 Artigos Científicos (Google Scholar)"])
 
             with tab1:
                 if sec.concepts:
@@ -176,6 +175,39 @@ with main_tab1:
                         st.write("")
                 else:
                     st.info("Nenhum quiz gerado.")
+
+            with tab4:
+                web_info = getattr(sec, "web_enrichment", None)
+                if web_info and isinstance(web_info, dict) and web_info.get("summary"):
+                    year_str = f" ({web_info.get('year')})" if web_info.get('year') else ""
+                    st.success(
+                        f"🎓 **Artigo Científico Recomendado (Fonte Acadêmica Verificada)**\n\n"
+                        f"📌 **Título:** {web_info.get('title')}{year_str}\n\n"
+                        f"📝 **Resumo do Artigo (Traduzido para Português):**\n\n"
+                        f"> {web_info.get('summary')}\n\n"
+                        f"🔗 **DOI / Link Acadêmico Oficial:** [{web_info.get('url')}]({web_info.get('url')})"
+                    )
+                else:
+                    st.caption("🎓 Buscar artigos científicos e publicações acadêmicas (Google Scholar / OpenAlex):")
+                    if sec.concepts:
+                        term_to_search = sec.concepts[0].name
+                        if st.button(f"🔎 Pesquisar Artigos sobre '{term_to_search}' no Google Scholar", key=f"scholar_search_{sec.id}"):
+                            with st.spinner("Buscando artigos acadêmicos e traduzindo para Português..."):
+                                from app.pipelines.web_enrichment import fetch_web_enrichment
+                                res = fetch_web_enrichment(term_to_search)
+                                if res:
+                                    year_str = f" ({res.get('year')})" if res.get('year') else ""
+                                    st.success(
+                                        f"🎓 **Artigo Científico Encontrado ({res.get('source')})**\n\n"
+                                        f"📌 **Título:** {res.get('title')}{year_str}\n\n"
+                                        f"📝 **Resumo (Traduzido para Português):**\n\n"
+                                        f"> {res.get('summary')}\n\n"
+                                        f"🔗 **Link Acadêmico Oficial / DOI:** [{res.get('url')}]({res.get('url')})"
+                                    )
+                                else:
+                                    st.warning("Nenhum artigo acadêmico encontrado para este termo.")
+                    else:
+                        st.info("Nenhum termo disponível para busca de artigos nesta seção.")
 
             # ── Módulo de Feedback com Aprendizado ───────────────────────────
             st.markdown("<br>", unsafe_allow_html=True)
