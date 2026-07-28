@@ -512,7 +512,12 @@ def process_section_batch(section_text: str, fast_mode: bool = False) -> dict:
         from app.db.database import SessionLocal
         keywords = extract_keywords_from_text(truncated_text, top_k=5)
         db = SessionLocal()
-        relevant_learnings = get_relevant_learnings(db, context_keywords=keywords, top_k=3)
+        relevant_learnings = get_relevant_learnings(
+            db, 
+            context_keywords=keywords, 
+            context_text=truncated_text, 
+            top_k=3
+        )
         db.close()
         learning_injection = build_learning_prompt_injection(relevant_learnings)
     except Exception:

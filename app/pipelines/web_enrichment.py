@@ -30,13 +30,21 @@ def translate_to_portuguese(text: str) -> str:
     return text
 
 
-def fetch_web_enrichment(concept_or_topic: str) -> Optional[Dict[str, str]]:
+def fetch_web_enrichment(
+    concept_or_topic: str, 
+    section_text: Optional[str] = None,
+    min_similarity: float = 0.30
+) -> Optional[Dict[str, str]]:
     """
-    Busca artigos científicos acadêmicos (Google Scholar / OpenAlex / arXiv).
-    Removeu a Wikipédia e traz publicações acadêmicas revisadas por pares com tradução para Português.
+    Busca artigos científicos acadêmicos (Google Scholar / OpenAlex / arXiv) com validação de relevância semântica.
+
+    Args:
+        concept_or_topic: Termo ou conceito chave para busca acadêmica.
+        section_text: Texto completo da seção do PDF para validação de similaridade semântica.
+        min_similarity: Nota de corte mínima de similaridade por cosseno (0 a 1).
 
     Returns:
-        Dict com 'title', 'summary', 'url', 'source', 'year' ou None se não encontrar.
+        Dict com 'title', 'summary', 'url', 'source', 'year' ou None se não encontrar ou for irrelevante.
     """
     if not concept_or_topic or len(concept_or_topic.strip()) < 3:
         return None
@@ -45,15 +53,31 @@ def fetch_web_enrichment(concept_or_topic: str) -> Optional[Dict[str, str]]:
 
     # 1. Buscar no OpenAlex (Índice acadêmico do Google Scholar com 250M+ artigos)
     result = _query_openalex(clean_query)
-    if result:
-        return result
+    if not result:
+        # 2. Buscar no repositório científico arXiv se OpenAlex falhar
+        result = _query_arxiv(clean_query)
 
-    # 2. Buscar no repositório científico arXiv
-    result = _query_arxiv(clean_query)
-    if result:
-        return result
+    if not result:
+        return None
 
-    return None
+    # 3. Validação de Relevância Semântica Vetorial (se section_text fornecido)
+    if section_text and len(section_text.strip()) > 50:
+        try:
+            from app.db.embeddings import embed_text, cosine_similarity
+            doc_vec = embed_text(section_text[:1000])
+            article_text = f"{result.get('title', '')} {result.get('summary', '')}"
+            article_vec = embed_text(article_text[:1000])
+
+            sim = cosine_similarity(doc_vec, article_vec)
+            result["similarity_score"] = round(sim, 2)
+
+            if sim < min_similarity:
+                logger.debug(f"Artigo descartado por baixa similaridade semântica ({sim:.2f} < {min_similarity}) para '{concept_or_topic}'")
+                return None
+        except Exception as e:
+            logger.debug(f"Erro na validação de similaridade semântica do artigo: {e}")
+
+    return result
 
 
 def _query_openalex(term: str) -> Optional[Dict[str, str]]:

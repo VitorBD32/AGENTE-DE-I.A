@@ -52,17 +52,19 @@ def save_learning(
 
 def get_relevant_learnings(
     db,
-    context_keywords: List[str],
+    context_keywords: Optional[List[str]] = None,
+    context_text: Optional[str] = None,
     categories: Optional[List[str]] = None,
     top_k: int = 3,
 ) -> List[str]:
     """
-    Recupera lições relevantes do banco baseado em palavras-chave do contexto.
-    Usa correspondência simples de texto (sem LLM) para ser eficiente.
+    Recupera lições relevantes do banco baseado em embeddings/similaridade vetorial do contexto,
+    com fallback para correspondência de palavras-chave.
 
     Args:
         db: Sessão SQLAlchemy
-        context_keywords: Palavras-chave do texto atual (ex: ['blockchain', 'smart contracts'])
+        context_keywords: Palavras-chave do texto atual (opcional)
+        context_text: Texto completo ou resumo da seção para busca semântica por embedding
         categories: Filtrar por categorias específicas
         top_k: Máximo de lições a retornar (limitado para não estourar o contexto do modelo)
 
@@ -78,19 +80,48 @@ def get_relevant_learnings(
     if not all_learnings:
         return []
 
-    # Calcular relevância por correspondência de keywords
-    scored: List[Tuple[float, str]] = []
-    kw_lower = [k.lower() for k in context_keywords]
+    # 1. Tentativa de Busca Semântica por Embedding (Vetorial)
+    if context_text and len(context_text.strip()) > 10:
+        try:
+            from app.db.embeddings import embed_text, embed_batch, cosine_similarity
+            context_vec = embed_text(context_text[:1000])
+            lessons_text = [l.lesson for l in all_learnings]
+            lessons_vecs = embed_batch(lessons_text)
+
+            scored: List[Tuple[float, str]] = []
+            for i, learning in enumerate(all_learnings):
+                sim = cosine_similarity(context_vec, lessons_vecs[i])
+                # Combinação da similaridade semântica (70%) + score da lição (30%)
+                norm_score = (learning.score / 10.0) if learning.score > 1.0 else learning.score
+                combined_score = (sim * 0.7) + (norm_score * 0.3)
+                scored.append((combined_score, learning.lesson))
+
+            scored.sort(key=lambda x: x[0], reverse=True)
+            relevant = [lesson for score, lesson in scored[:top_k] if score > 0.25]
+            if relevant:
+                return relevant
+        except Exception:
+            pass  # Fallback gracioso para palavra-chave caso falhe o embedding
+
+    # 2. Fallback: Correspondência de Palavras-Chave
+    kw_list = context_keywords or []
+    if not kw_list and context_text:
+        kw_list = extract_keywords_from_text(context_text)
+
+    if not kw_list:
+        return [l.lesson for l in all_learnings[:top_k]]
+
+    scored_kw: List[Tuple[float, str]] = []
+    kw_lower = [k.lower() for k in kw_list]
     for learning in all_learnings:
         lesson_lower = learning.lesson.lower()
         matches = sum(1 for kw in kw_lower if kw in lesson_lower)
-        # Score combinado: matches de keyword + score do banco
-        combined = matches * 0.6 + learning.score * 0.4
-        scored.append((combined, learning.lesson))
+        norm_score = (learning.score / 10.0) if learning.score > 1.0 else learning.score
+        combined = matches * 0.6 + norm_score * 0.4
+        scored_kw.append((combined, learning.lesson))
 
-    # Ordenar por relevância e retornar top_k
-    scored.sort(key=lambda x: x[0], reverse=True)
-    return [lesson for _, lesson in scored[:top_k] if scored[0][0] > 0]
+    scored_kw.sort(key=lambda x: x[0], reverse=True)
+    return [lesson for _, lesson in scored_kw[:top_k] if scored_kw[0][0] > 0]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -118,8 +149,8 @@ def reflect_on_section_output(
     if not summary or len(summary.split()) < 10:
         issues.append("resumo_vazio")
         lessons.append(
-            "Quando o resumo tem menos de 10 palavras, o texto de entrada provavelmente "
-            "tem formatação não-textual (tabelas, listas numéricas). Use extração estruturada."
+            "[RESUMO] Quando o resumo tem menos de 10 palavras, o texto de entrada provavelmente "
+            "tem formatação não-textual. Extraia os pontos chave em bullet points."
         )
 
     # Verificar conceitos
@@ -127,14 +158,12 @@ def reflect_on_section_output(
     if len(valid_concepts) == 0:
         issues.append("conceitos_vazios")
         lessons.append(
-            "Conceitos vazios indicam que o modelo não extraiu termos do texto. "
-            "Ative o fallback de extração local por frequência de palavras."
+            "[CONCEITOS] Extraia obrigatoriamente termos técnicos e conceitos chave citados diretamente no texto."
         )
     elif len(valid_concepts) < 3 and raw_text and len(raw_text) > 500:
         issues.append("poucos_conceitos")
         lessons.append(
-            "Texto longo mas poucos conceitos gerados. O modelo provavelmente truncou a saída. "
-            "Reduza o tamanho do prompt ou aumente max_tokens para geração de conceitos."
+            "[CONCEITOS] Para textos mais longos, extraia pelo menos 3 a 5 conceitos fundamentais."
         )
 
     # Verificar quizzes
@@ -146,8 +175,7 @@ def reflect_on_section_output(
     if len(valid_quizzes) == 0:
         issues.append("quizzes_vazios")
         lessons.append(
-            "Quizzes completamente vazios: o modelo não gerou questões válidas. "
-            "Verificar se o prompt de geração de questões está chegando com texto suficiente."
+            "[QUIZ] Gere sempre perguntas claras que possam ser respondidas exclusivamente pelo texto fornecido."
         )
 
     # Verificar cards
@@ -159,8 +187,7 @@ def reflect_on_section_output(
     if len(valid_cards) == 0:
         issues.append("cards_vazios")
         lessons.append(
-            "Flashcards vazios gerados. O fallback de cards deve usar os conceitos extraídos "
-            "para criar cards básicos com formato 'Conceito: explicação breve'."
+            "[CARD] Crie cartões com conceito e explicação direta baseados no texto lido."
         )
 
     is_good = len(issues) == 0
@@ -173,21 +200,24 @@ def reflect_on_section_output(
 
 def build_learning_prompt_injection(learnings: List[str]) -> str:
     """
-    Formata as lições aprendidas para injeção no início do prompt do LLM.
-    Limitado e conciso para não consumir tokens do modelo pequeno.
+    Formata as lições aprendidas para injeção no início do prompt do LLM
+    em formato de diretrizes orientadoras Few-Shot.
 
     Args:
         learnings: Lista de strings com lições aprendidas
 
     Returns:
-        Bloco de texto para adicionar ao prompt
+        Bloco de texto formatado para adicionar ao prompt
     """
     if not learnings:
         return ""
 
-    # Truncar cada lição para no máximo 100 caracteres
-    short_lessons = [f"- {l[:100]}" for l in learnings[:3]]
-    block = "REGRAS APRENDIDAS (siga obrigatoriamente):\n" + "\n".join(short_lessons) + "\n\n"
+    short_lessons = [f"• {l[:150]}" for l in learnings[:3]]
+    block = (
+        "--- DIRECTIVES APRENDIDAS (APLIQUE ESTAS REGRAS NA SUA RESPOSTA) ---\n"
+        + "\n".join(short_lessons)
+        + "\n-------------------------------------------------------------------\n\n"
+    )
     return block
 
 

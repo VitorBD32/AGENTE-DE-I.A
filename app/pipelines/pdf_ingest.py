@@ -43,18 +43,38 @@ def clean_ocr_text(text: str) -> str:
     text = re.sub(r'(\w+)-\s*\n\s*(\w+)', r'\1\2', text)
     text = re.sub(r'(\w+)-\s+(\w+)', r'\1\2', text)
 
-    # 2. Remover legendas de figuras, tabelas e quadros intercaladas no texto
-    text = re.sub(r'(?:Figura|Tabela|Quadro)\s+\d+\s*:[^\n.]*', '', text, flags=re.IGNORECASE)
+    # 2. Estruturar legendas e referências a Figuras, Tabelas e Quadros no contexto
+    # a) Legendas completas com separador (ex: "Figura 8 – Gráfico da função" -> "\n[Figura 8: Gráfico da função]\n")
+    text = re.sub(
+        r'(?i)\b(Figura|Tabela|Quadro)\s+(\d+[a-z]?)\s*[:–-]\s*([^\n\d\.\,]+?)(?=\s+\d+\.\d+|\n|\.|$)',
+        r'\n[\1 \2: \3]\n',
+        text
+    )
+    # b) Referências entre parênteses ou no texto (ex: "(figura 9a)" -> "(ver Figura 9a)")
+    text = re.sub(
+        r'(?i)\(\s*figura\s+(\d+[a-z]?)\s*\)',
+        r'(ver Figura \1)',
+        text
+    )
 
-    # 3. Remover resíduos comuns de OCR (ex: "w mte:", "w ", letras isoladas no fim de linha)
+    # 3. Limpar ruídos de OCR em expressões matemáticas e rótulos de figuras/diagramas
+    # a) Rótulos de formas geométricas grudados no texto (ex: "QUADRADO Verificamos" -> "QUADRADO: Verificamos")
+    text = re.sub(r'^(QUADRADO|RETÂNGULO|TRIÂNGULO|CÍRCULO)\s+(?=[A-ZÀ-Úa-zà-ú])', r'\1: ', text, flags=re.MULTILINE)
+    # b) Duplicações de variáveis e operadores em gráficos (ex: "y y Para 1 = 2 = =" -> "Para y = 1, y = 2,")
+    text = re.sub(r'\b([a-zA-Z])\s+\1\s+Para\s+(\d+)\s*=\s*(\d+)\s*=*\s*=*', r'Para \1 = \2, \1 = \3,', text, flags=re.IGNORECASE)
+    text = re.sub(r'\b([a-zA-Z])\s+\1\b', r'\1', text)
+    text = re.sub(r'=\s*=\s*=', '=', text)
+    text = re.sub(r'\btg\s+x\s+x\s*\d*\s*\d*', r'tg(x)', text, flags=re.IGNORECASE)
+
+    # 4. Remover resíduos comuns de OCR (ex: "w mte:", "w ", letras isoladas no fim de linha)
     text = re.sub(r'\b[wW]\s+mte:\s*', '', text)
     text = re.sub(r'\b[wW]\s+(?=[A-Za-zÀ-ú])', '', text)
     text = re.sub(r'\s+\b[A-Za-z]\b(?=\s*\n|\s*$)', '', text)
 
-    # 4. Remover duplicidades de artigos causadas por quebra de página ("foi \n o substituído" → "foi substituído")
+    # 5. Remover duplicidades de artigos causadas por quebra de página ("foi \n o substituído" → "foi substituído")
     text = re.sub(r'\b(\w+)\s+[oO]\s+(substituíd[oa]|criad[oa]|feita?|utilizad[oa]|desenvolvid[oa])\b', r'\1 \2', text)
 
-    # 5. Juntar frases interrompidas por quebra de linha sem pontuação
+    # 6. Juntar frases interrompidas por quebra de linha sem pontuação
     lines = [l.strip() for l in text.split('\n') if l.strip()]
     merged_lines = []
     for line in lines:
@@ -63,14 +83,14 @@ def clean_ocr_text(text: str) -> str:
         else:
             prev_line = merged_lines[-1]
             # Se a linha anterior não termina com pontuação forte (.!? :), une com a linha atual
-            if not re.search(r'[.!?:]$', prev_line):
+            if not re.search(r'[.!?:]$', prev_line) and not prev_line.startswith('[Figura') and not prev_line.startswith('[Tabela'):
                 merged_lines[-1] = prev_line + " " + line
             else:
                 merged_lines.append(line)
 
     text = "\n\n".join(merged_lines)
 
-    # 6. Normalizar múltiplos espaços seguidos
+    # 7. Normalizar múltiplos espaços seguidos e quebras de linha
     text = re.sub(r'[ \t]+', ' ', text)
     text = re.sub(r'\n{3,}', '\n\n', text)
 

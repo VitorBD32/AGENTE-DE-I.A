@@ -186,7 +186,7 @@ def process_pdf_to_document(
                 search_term = section_title
 
             if search_term:
-                web_info = fetch_web_enrichment(search_term)
+                web_info = fetch_web_enrichment(search_term, section_text=content)
         except Exception as e:
             logger.debug(f"Falha ao buscar enriquecimento web: {e}")
 
