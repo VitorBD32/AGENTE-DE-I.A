@@ -17,6 +17,23 @@ from app.db.crud import save_document_full_relational, save_feedback
 
 st.set_page_config(page_title="Agente Educacional IA", page_icon="📘", layout="wide")
 
+# OWASP: Controle de Acesso ao Frontend
+expected_password = os.environ.get("STREAMLIT_PASSWORD")
+if expected_password:
+    if "authenticated" not in st.session_state:
+        st.session_state.authenticated = False
+    
+    if not st.session_state.authenticated:
+        st.title("🔒 Acesso Restrito")
+        pwd = st.text_input("Digite a senha de acesso (STREAMLIT_PASSWORD):", type="password")
+        if st.button("Entrar"):
+            if pwd == expected_password:
+                st.session_state.authenticated = True
+                st.rerun()
+            else:
+                st.error("Senha incorreta.")
+        st.stop()
+
 # Garante que as tabelas existam na startup do Streamlit
 init_db()
 
