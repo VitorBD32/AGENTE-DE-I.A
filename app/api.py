@@ -286,6 +286,37 @@ def get_document(doc_id: str, db: Session = Depends(get_db), api_key: str = Depe
     return JSONResponse(content=doc.content_json)
 
 
+@app.post("/api/audit")
+def audit_document_endpoint(
+    request: dict,
+    db: Session = Depends(get_db),
+    api_key: str = Depends(verify_api_key)
+):
+    """
+    Audita o JSON gerado contra o texto bruto do PDF usando o ContentReviewerAgent.
+    Retorna métricas de fidelidade, alucinações prevenidas e o JSON certificado.
+    """
+    raw_text = request.get("raw_text", "")
+    doc_data = request.get("document")
+
+    if not raw_text:
+        raise HTTPException(status_code=400, detail="raw_text é obrigatório para auditoria.")
+    if not doc_data:
+        raise HTTPException(status_code=400, detail="document é obrigatório.")
+
+    try:
+        from app.models.schema import Document as SchemaDocument
+        from app.pipelines.reviewer_agent import ContentReviewerAgent
+        doc_obj = SchemaDocument(**doc_data)
+        reviewer = ContentReviewerAgent()
+        certified_doc, audit_res = reviewer.audit_document(raw_text, doc_obj)
+        return JSONResponse(content=audit_res.model_dump(mode="json"))
+    except Exception as e:
+        logger.error(f"Erro na auditoria do documento: {e}")
+        raise HTTPException(status_code=500, detail=f"Erro interno na auditoria: {str(e)}")
+
+
+
 @app.post("/api/questions/rag")
 def generate_questions_with_rag(
     request: dict,

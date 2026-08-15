@@ -11,8 +11,10 @@ Esta pasta contém os passos para construir o agente de IA sem Docker, usando VS
 5. [Modelos e Prompts](04-modelos-prompts.md)
 6. [JSON Schema](05-json-schema.md)
 7. [Implementação MVP](06-implementacao-mvp.md)
+8. [Agente Revisor (Anti-Alucinação e Auditoria)](22-agente-revisor-anti-alucinacao.md)
 
-## Estrutura do Projeto Sugerida:
+## Índice Geral Completo:
+Veja o guia detalhado em [INDEX.md](INDEX.md) para alinhamento EDUCOM.ML, benchmarking e TCC.
 
 ```
 app/

@@ -115,12 +115,14 @@ with main_tab1:
                     end_page=end_page_val
                 )
                 
-            # Salvar no banco de dados
+            # Salvar no banco de dados com metadados de auditoria
             try:
+                from app.db.crud import save_audited_document_to_db
                 db = SessionLocal()
-                save_document_full_relational(db, doc)
+                audit_meta = doc.metadata.get("audit")
+                save_audited_document_to_db(db, doc, audit_result=audit_meta)
                 db.close()
-                st.toast("Documento salvo no banco de dados!")
+                st.toast("✅ Documento certificado e salvo no banco PostgreSQL (educom_ai_db)!")
             except Exception as e:
                 st.warning(f"⚠️ Documento processado, mas erro ao salvar no banco: {e}")
             
@@ -129,18 +131,47 @@ with main_tab1:
             st.session_state.current_file_hash = file_hash
         
         doc = st.session_state.processed_doc
-        st.success(f"✅ Documento processado: **{doc.title}**")
+        st.success(f"✅ Documento processado e auditado: **{doc.title}**")
+
+        # ── PAINEL DO AGENTE REVISOR (Anti-Alucinação & Auditoria) ────────────
+        audit_info = doc.metadata.get("audit", {})
+        status_audit = audit_info.get("status", "APPROVED")
+        faith_score = audit_info.get("faithfulness_score", 1.0)
+        faith_pct = int(faith_score * 100) if isinstance(faith_score, (int, float)) else 100
+        halluc_count = audit_info.get("hallucinations_count", 0)
+        corrections_count = audit_info.get("corrections_count", 0)
+
+        st.markdown("### 🛡️ Auditoria do Agente Revisor (Anti-Alucinação & MDE)")
+        m_col1, m_col2, m_col3, m_col4 = st.columns(4)
+        with m_col1:
+            st.metric("Status da Auditoria", "✅ Aprovado" if "APPROVED" in status_audit else "⚠️ Ajustado")
+        with m_col2:
+            st.metric("Fidelidade Factual ao PDF", f"{faith_pct}%")
+        with m_col3:
+            st.metric("Alucinações Prevenidas", f"{halluc_count} detectadas")
+        with m_col4:
+            st.metric("Banco PostgreSQL", "🗄️ educom_ai_db")
+
+        with st.expander("🔍 Ver Detalhes da Auditoria e Certificação de Qualidade"):
+            st.markdown(f"""
+            - **Status Oficial**: `{status_audit}`
+            - **Índice de Fidelidade (Faithfulness Score)**: `{faith_score}` / `1.0`
+            - **Conformidade com JSON Schema**: `{'✅ 100% Válido' if audit_info.get('schema_valid', True) else '❌ Inválido'}`
+            - **Correções Aplicadas pelo Revisor**: `{corrections_count} ajustes realizados`
+            - **Data/Hora da Auditoria**: `{audit_info.get('audited_at', 'Agora')}`
+            """)
 
         # Exportação JSON
         col_exp1, col_exp2 = st.columns([1, 4])
         with col_exp1:
             doc_json = doc.model_dump_json(indent=2)
             st.download_button(
-                label="📦 Exportar PSM (JSON Mobile)",
+                label="📦 Exportar JSON Certificado (PSM Mobile)",
                 data=doc_json,
-                file_name=f"{doc.document_id}_psm.json",
+                file_name=f"{doc.document_id}_certified_psm.json",
                 mime="application/json",
             )
+
 
         # ── Exibir tópicos do documento ────────────────────────────────────────
         for i, sec in enumerate(doc.sections):

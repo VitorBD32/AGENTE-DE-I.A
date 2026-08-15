@@ -1,5 +1,10 @@
-# app/tasks/tasks.py
-from celery import Celery
+try:
+    from celery import Celery
+    _HAS_CELERY = True
+except ImportError:
+    Celery = None
+    _HAS_CELERY = False
+
 from sqlalchemy.orm import Session
 from app.db.database import SessionLocal
 from app.db.models import Job, JobStatusEnum, Document
@@ -21,15 +26,31 @@ except Exception:
     # app.api_key pode não existir ou não estar configurado; seguir sem Gemini
     logger.debug("api_key module não disponível no worker")
 
-celery_app = Celery(
-    "educom_ai",
-    broker="redis://localhost:6379/0",
-    backend="redis://localhost:6379/1"
-)
+if _HAS_CELERY:
+    celery_app = Celery(
+        "educom_ai",
+        broker="redis://localhost:6379/0",
+        backend="redis://localhost:6379/1"
+    )
 
-@celery_app.task(bind=True, autoretry_for=(Exception,), retry_kwargs={'max_retries': 3, 'countdown': 60})
-def process_pdf_task(self, job_id: str):
-    """Task assíncrona para processar PDF usando Celery com retry automático."""
+    @celery_app.task(bind=True, autoretry_for=(Exception,), retry_kwargs={'max_retries': 3, 'countdown': 60})
+    def process_pdf_task(self, job_id: str):
+        """Task assíncrona para processar PDF usando Celery com retry automático."""
+        _execute_pdf_task(job_id)
+else:
+    celery_app = None
+
+    class _DummyTask:
+        @staticmethod
+        def delay(job_id: str):
+            logger.info(f"Celery não instalado. Executando tarefa {job_id} síncronamente.")
+            _execute_pdf_task(job_id)
+
+    process_pdf_task = _DummyTask()
+
+
+def _execute_pdf_task(job_id: str):
+
     db: Session = SessionLocal()
     try:
         # Buscar job no BD

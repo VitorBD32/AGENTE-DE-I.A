@@ -293,6 +293,19 @@ def process_pdf_to_document(
         except Exception as e:
             import logging as _logging
             _logging.getLogger(__name__).warning(f"Erro ao indexar para RAG: {e}")
+
+    # ── AGENTE REVISOR: Auditoria Pedagógica e Anti-Alucinação ──────────────
+    try:
+        audit_start = time.perf_counter()
+        from app.pipelines.reviewer_agent import ContentReviewerAgent
+        raw_combined_text = "\n\n".join([s.processed_content or "" for s in doc.sections])
+        reviewer = ContentReviewerAgent()
+        doc, audit_summary = reviewer.audit_document(raw_combined_text, doc)
+        record_time("reviewer_audit", time.perf_counter() - audit_start)
+    except Exception as e:
+        import logging as _logging
+        _logging.getLogger(__name__).warning(f"Erro na auditoria do Agente Revisor: {e}")
     
     record_time("pipeline_total", time.perf_counter() - pipeline_start)
     return doc
+

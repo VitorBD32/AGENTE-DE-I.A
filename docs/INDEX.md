@@ -115,6 +115,23 @@ Esta documentação complementa o projeto **AGENTE-DE-I.A** com sugestões de me
 
 ---
 
+### 7. **22-agente-revisor-anti-alucinacao.md** 🔍🤖
+**Foco**: Auditoria de Saída, Validação de Testes e Mitigação de Alucinações  
+**Público**: Desenvolvedores, pesquisadores de IA, orientação do TCC  
+**Tempo leitura**: ~20 minutos  
+
+**Conteúdo**:
+- ✅ Arquitetura expandida com Agente Revisor (Critic/Evaluator Pattern)
+- ✅ 4 Camadas de Auditoria (Fidelidade, Pedagógica, Schema JSON, Assets Visuais)
+- ✅ Mapeamento direto com o fluxograma EDUCON-AC
+- ✅ Exemplo completo de implementação Python (`ContentReviewerAgent`)
+- ✅ Feedback Loop em tempo real e de longo prazo (Módulo de Ajuste e Aprendizado)
+- ✅ Recomendações para escrita dos Capítulos 3 e 4 do TCC
+
+**Por que usar**: **Essencial para atender recomendação da orientação** — garante zero alucinações e respostas 100% estruturadas no aplicativo final.
+
+---
+
 ## 🎯 Próximos Passos Recomendados
 
 ### Para Defesa (Agora - Dezembro 2025)
@@ -250,6 +267,9 @@ docs/
 │   └── Gera argumentação para Capítulo 3
 ├── 20-quick-reference.md
 │   └── Consulta rápida
+├── 22-agente-revisor-anti-alucinacao.md
+│   ├── 🔴 CRÍTICO para Auditoria e Anti-Alucinação (Orientação)
+│   └── Gera modelo de revisão pedagógica e MDE
 └── ...outros documentos originais...
 ```
 

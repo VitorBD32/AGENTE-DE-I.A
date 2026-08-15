@@ -75,6 +75,90 @@ def save_document_full_relational(db: Session, pydantic_doc: SchemaDocument):
     return db_doc
 
 
+def save_audited_document_to_db(db: Session, pydantic_doc: SchemaDocument, audit_result=None, job_id: str = None):
+    """
+    Persiste o documento auditado e certificado pelo ContentReviewerAgent no PostgreSQL (educom_ai_db).
+    Salva metadados de fidelidade, status de auditoria e JSON estruturado nas tabelas relacionais.
+    """
+    # 1. Verificar se já existe e apagar para evitar violação de restrição única
+    existing_doc = db.query(Document).filter(Document.document_id == pydantic_doc.document_id).first()
+    if existing_doc:
+        db.delete(existing_doc)
+        db.flush()
+
+    # 2. Metadados consolidados com auditoria
+    meta = dict(pydantic_doc.metadata or {})
+    if audit_result:
+        if hasattr(audit_result, "model_dump"):
+            meta["audit"] = audit_result.model_dump(mode="json")
+        elif isinstance(audit_result, dict):
+            meta["audit"] = audit_result
+
+    # 3. Salvar o Documento principal
+    db_doc = Document(
+        id=str(uuid.uuid4()),
+        job_id=job_id,
+        document_id=pydantic_doc.document_id,
+        title=pydantic_doc.title,
+        source_file=pydantic_doc.source_file,
+        processing_date=pydantic_doc.processing_date,
+        doc_metadata=meta,
+        content_json=pydantic_doc.model_dump(mode="json")
+    )
+    db.add(db_doc)
+    db.flush()
+
+    # 4. Iterar sobre as Sections
+    for sec in pydantic_doc.sections:
+        db_sec = Section(
+            id=f"{db_doc.id}_{sec.id}",
+            document_id=db_doc.id,
+            title=sec.title,
+            page_range=sec.page_range,
+            summary=sec.summary,
+            processed_content=sec.processed_content
+        )
+        db.add(db_sec)
+
+        # 5. Concepts
+        for concept in sec.concepts:
+            db_concept = Concept(
+                id=str(uuid.uuid4()),
+                section_id=db_sec.id,
+                name=concept.name
+            )
+            db.add(db_concept)
+
+        # 6. Quizzes
+        for quiz in sec.quizzes:
+            db_quiz = Quiz(
+                id=str(uuid.uuid4()),
+                section_id=db_sec.id,
+                question=quiz.question,
+                type=quiz.type,
+                options=quiz.options,
+                correct_answer=quiz.correct_answer,
+                justification=quiz.justification
+            )
+            db.add(db_quiz)
+
+        # 7. MobileCards
+        for card in sec.mobile_cards:
+            db_card = MobileCard(
+                id=str(uuid.uuid4()),
+                section_id=db_sec.id,
+                title=card.title,
+                content=card.content,
+                image_prompt=getattr(card, "image_prompt", None)
+            )
+            db.add(db_card)
+
+    db.commit()
+    db.refresh(db_doc)
+    return db_doc
+
+
+
 def create_chat_session(db: Session, document_id: str) -> str:
     """Cria uma nova sessão de chat para um documento específico."""
     session_id = str(uuid.uuid4())
