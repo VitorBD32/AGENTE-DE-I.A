@@ -4,7 +4,7 @@
 
 Conforme orientação do professor orientador, o aprimoramento da qualidade do material gerado para professores e alunos exige a introdução de uma camada dedicada de **Auditoria e Revisão Automática**. 
 
-Ao processar materiais em formato PDF (livros didáticos, artigos científicos, apostilas e notas de aula), o agente gerador principal (**Agente de I.A. EDUCON-AC**) extrai e resume informações, gera testes (5 a 10 questões) e sugere assets visuais. Contudo, modelos de linguagem (LLMs) estão sujeitos a alucinações (geração de fatos inconsistentes, gabaritos incorretos ou distorções conceituais).
+Ao processar materiais em formato PDF (livros didáticos, artigos científicos, apostilas e notas de aula), o agente gerador principal (**Agente de I.A. EDUCOM-AC**) extrai e resume informações, gera testes (5 a 10 questões) e sugere assets visuais. Contudo, modelos de linguagem (LLMs) estão sujeitos a alucinações (geração de fatos inconsistentes, gabaritos incorretos ou distorções conceituais).
 
 A inclusão do **Agente Revisor (Conteúdo & Anti-Alucinação)** atua como um **filtro de qualidade rigoroso**, auditando o JSON único produzido antes de sua passagem para os modelos conceituais, instrucionais e didáticos da arquitetura **MDE (Model-Driven Engineering)**.
 
@@ -214,146 +214,7 @@ class ContentReviewerAgent:
 
 ---
 
-## 6. Persistência do JSON Auditado no Banco de Dados (`educom_ai_db`)
-
-Após a aprovação do JSON pelo **Agente Revisor**, a saída estruturada e os metadados de auditoria são salvos na base de dados PostgreSQL **`educom_ai_db`**, visível na interface de gerenciamento de banco de dados (ex: **DBeaver** em `postgres localhost:5432`).
-
-### 6.1. Configuração de Conexão (`app/db/database.py`)
-
-No arquivo `.env` ou nas configurações do ambiente, a string de conexão é definida apontando para o PostgreSQL:
-
-```env
-DATABASE_URL=postgresql://postgres:suasenha@localhost:5432/educom_ai_db
-```
-
-### 6.2. Mapeamento das Tabelas no Schema `public` (DBeaver)
-
-A estrutura das tabelas no banco de dados **`educom_ai_db`** (Schema `public`) para armazenar os artefatos auditados é a seguinte:
-
-| Tabela | Descrição do Conteúdo Armazenado |
-| :--- | :--- |
-| **`jobs`** | Registra o status da tarefa de processamento do PDF e da auditoria. |
-| **`documents`** | Armazena o metadado do PDF, a pontuação de fidelidade (`metadata`) e o JSON final certificado (`content_json`). |
-| **`sections`** | Divisão em capítulos/seções com resumos validados. |
-| **`concepts`** | Conceitos-chave extraídos (Modelo Conceitual - MC). |
-| **`quizzes`** | As 5 a 10 questões validadas com tipo, opções, gabarito e justificativa (Modelo Instrucional - MI). |
-| **`mobile_cards`** | Cards e instruções visuais otimizados para telas móveis (Modelo Didático - MD). |
-| **`feedbacks`** | Registro histórico de relatórios emitidos pelo Agente Revisor (alertas de alucinação e pontuação). |
-| **`chat_sessions` / `chat_messages`** | Sessões de interação/tutoria baseadas no documento auditado. |
-
----
-
-### 6.3. Função de Persistência em Python (`app/db/crud.py`)
-
-Abaixo está a implementação da função que salva o resultado auditado diretamente nas tabelas relacionais do **`educom_ai_db`**:
-
-```python
-"""
-Persistência do documento certificado pelo Agente Revisor no PostgreSQL (educom_ai_db).
-"""
-
-from sqlalchemy.orm import Session
-from app.db.models import Document, Section, Concept, Quiz, MobileCard, Job
-from app.pipelines.reviewer_agent import AuditResult
-import uuid
-import datetime
-
-def save_audited_document_to_db(db: Session, audit_result: AuditResult, job_id: str = None) -> Document:
-    """
-    Persiste o JSON aprovado e certificado pelo Agente Revisor no PostgreSQL.
-    """
-    certified_data = audit_result.certified_json
-    doc_id = certified_data.get("document_id", str(uuid.uuid4()))
-
-    # 1. Remover versão prévia não-auditada se existir
-    existing_doc = db.query(Document).filter(Document.document_id == doc_id).first()
-    if existing_doc:
-        db.delete(existing_doc)
-        db.flush()
-
-    # 2. Criar registro principal no Document com metadados de auditoria
-    db_doc = Document(
-        document_id=doc_id,
-        job_id=job_id,
-        title=certified_data.get("topic", "Documento Processado"),
-        source_file=certified_data.get("source_file"),
-        processing_date=datetime.datetime.utcnow(),
-        doc_metadata={
-            "audit_status": audit_result.audit_status,
-            "faithfulness_score": audit_result.faithfulness_score,
-            "schema_valid": audit_result.schema_valid,
-            "hallucinations_detected": audit_result.hallucinations_detected
-        },
-        content_json=certified_data  # JSON Estruturado Único Certificado
-    )
-    db.add(db_doc)
-    db.flush()
-
-    # 3. Persistir as seções e resumos
-    summary_text = certified_data.get("summary_content", "")
-    db_sec = Section(
-        id=f"{db_doc.id}_sec_1",
-        document_id=db_doc.id,
-        title="Resumo Principal",
-        summary=summary_text,
-        processed_content=summary_text
-    )
-    db.add(db_sec)
-    db.flush()
-
-    # 4. Persistir as Questões Validadas (5 a 10 questões)
-    for q in certified_data.get("questions", []):
-        db_quiz = Quiz(
-            id=str(uuid.uuid4()),
-            section_id=db_sec.id,
-            question=q.get("question"),
-            type=q.get("type", "multiple_choice"),
-            options=q.get("options", []),
-            correct_answer=q.get("correct_answer"),
-            justification=q.get("justification")
-        )
-        db.add(db_quiz)
-
-    # 5. Persistir os Mobile Cards / Assets
-    for asset in certified_data.get("image_assets", []):
-        db_card = MobileCard(
-            id=str(uuid.uuid4()),
-            section_id=db_sec.id,
-            title=asset.get("concept", "Asset Visual"),
-            content=asset.get("prompt_description", ""),
-        )
-        db.add(db_card)
-
-    db.commit()
-    db.refresh(db_doc)
-    return db_doc
-```
-
----
-
-### 6.4. Consultas SQL no DBeaver para Validação
-
-No DBeaver, ao conectar-se a `postgres localhost:5432` > `educom_ai_db` > `public`, execute os scripts SQL abaixo para validar a gravação dos dados auditados:
-
-```sql
--- 1. Consultar Documentos Processados e Metadados de Auditoria
-SELECT document_id, title, metadata->>'faithfulness_score' AS score_fidelidade, metadata->>'audit_status' AS status_auditoria
-FROM public.documents;
-
--- 2. Visualizar o JSON Certificado Único armazenado
-SELECT content_json 
-FROM public.documents 
-WHERE document_id = 'doc_pdf_12345';
-
--- 3. Listar as Questões Auditadas (Gabaritos e Justificativas)
-SELECT q.question, q.correct_answer, q.justification 
-FROM public.quizzes q
-JOIN public.sections s ON q.section_id = s.id;
-```
-
----
-
-## 7. Fluxo de Realimentação e Aprendizado (Feedback Loop)
+## 6. Fluxo de Realimentação e Aprendizado (Feedback Loop)
 
 No fluxograma EDUCON-AC, a resposta do Agente Revisor atua em duas frentes:
 
@@ -364,7 +225,7 @@ No fluxograma EDUCON-AC, a resposta do Agente Revisor atua em duas frentes:
 
 ---
 
-## 8. Como Apresentar esta Melhoria no TCC / Artigo
+## 7. Como Apresentar esta Melhoria no TCC / Artigo
 
 Para defender esta contribuição técnica no TCC ou em publicações acadêmicas:
 
@@ -377,15 +238,13 @@ Para defender esta contribuição técnica no TCC ou em publicações acadêmica
 
 ---
 
-## 9. Resumo da Integração
+## 8. Resumo da Integração
 
 | Componente | Função no Fluxo | Benefício Principal |
 | :--- | :--- | :--- |
 | **Material PDF Docente** | Entrada de texto bruto do professor | Fonte primária da verdade |
 | **Agente EDUCON-AC** | Extração PLN, sumarização, testes e imagens | Geração inicial do material |
-| **🔍 Agente Revisor** | **Auditoria factual, pedagógica e estrutural** | **Eliminação de alucinações e erros** |
-| **🗄️ PostgreSQL (`educom_ai_db`)** | **Persistência relacional do JSON auditado** | **Armazenamento seguro e rastreável no DBeaver** |
+| **🔍 Agente Revisor (Novo)** | **Auditoria factual, pedagógica e estrutural** | **Eliminação de alucinações e erros** |
 | **Instanciação Dirigida (MC, MI, MD)** | Estruturação pedagógica e mobile | Preparação para MDE |
 | **MDE & App Móvel Final** | Geração do aplicativo final | Entrega ao aluno/professor |
 | **🔴 Módulo de Ajuste e Aprendizado** | Aprendizado contínuo | Evolução dos prompts e modelos |
-

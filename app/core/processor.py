@@ -174,23 +174,7 @@ def process_pdf_to_document(
         section_title = str(sec_data.get('title') or sec_data.get('id') or 'Seção') if isinstance(sec_data, dict) else 'Seção'
         page_range = _normalize_page_range(sec_data.get('page_range') if isinstance(sec_data, dict) else None)
 
-        # ── Enriquecimento Web (Pesquisa em Fontes Confiáveis) ─────────────
-        web_info = None
-        try:
-            from app.pipelines.web_enrichment import fetch_web_enrichment
-            search_term = None
-            norm_concepts = _normalize_concepts(concepts_raw)
-            if norm_concepts:
-                search_term = norm_concepts[0].name
-            elif section_title and not section_title.startswith("sec_"):
-                search_term = section_title
-
-            if search_term:
-                web_info = fetch_web_enrichment(search_term, section_text=content)
-        except Exception as e:
-            logger.debug(f"Falha ao buscar enriquecimento web: {e}")
-
-        # ── Loop Reflexivo: avaliar qualidade da saída ──────────────────────
+        # ── Criação da Seção EDUCOM ──────────────────────────────────────────
         section_obj = Section(
             id=section_id,
             title=section_title,
@@ -200,26 +184,8 @@ def process_pdf_to_document(
             mobile_cards=_normalize_cards(cards_raw),
             quizzes=_normalize_quizzes(questions_raw),
             processed_content=content,
-            web_enrichment=web_info,
+            web_enrichment=None,
         )
-        
-        try:
-            from app.core.agent_memory import reflect_on_section_output, save_learning
-            from app.db.database import SessionLocal
-            is_good, lessons = reflect_on_section_output(
-                summary=section_obj.summary,
-                concepts=section_obj.concepts,
-                quizzes=section_obj.quizzes,
-                cards=section_obj.mobile_cards,
-                raw_text=content,
-            )
-            if lessons:
-                db = SessionLocal()
-                for lesson in lessons:
-                    save_learning(db, lesson=lesson, category="general", source="reflexao_automatica", score=0.6)
-                db.close()
-        except Exception:
-            pass  # Não interromper o pipeline se a reflexão falhar
         
         return section_obj
 
@@ -294,17 +260,49 @@ def process_pdf_to_document(
             import logging as _logging
             _logging.getLogger(__name__).warning(f"Erro ao indexar para RAG: {e}")
 
-    # ── AGENTE REVISOR: Auditoria Pedagógica e Anti-Alucinação ──────────────
+    # ── EDUCOM.ML: Estruturação dos Modelos Conceitual (MC) e Instrucional (MI) ──
     try:
-        audit_start = time.perf_counter()
-        from app.pipelines.reviewer_agent import ContentReviewerAgent
-        raw_combined_text = "\n\n".join([s.processed_content or "" for s in doc.sections])
-        reviewer = ContentReviewerAgent()
-        doc, audit_summary = reviewer.audit_document(raw_combined_text, doc)
-        record_time("reviewer_audit", time.perf_counter() - audit_start)
+        from app.models.schema import ConceptualModel, InstructionalModel, Module, CDTCategory, InformationItem, InstructionalElement, InstructionalCategory
+        modules_list: List[Module] = []
+        for s in doc.sections:
+            info_items = [
+                InformationItem(
+                    id=f"info_{s.id}_{i+1}",
+                    concept_id=c.id,
+                    category=CDTCategory.CONCEPT,
+                    title=c.name,
+                    content=s.summary or c.description or f"Conceito {c.name}",
+                    order=i+1,
+                )
+                for i, c in enumerate(s.concepts)
+            ]
+            inst_elements = [
+                InstructionalElement(
+                    id=f"assessment_{s.id}",
+                    module_id=s.id,
+                    category=InstructionalCategory.ASSESSMENT,
+                    title=f"Avaliação - {s.title}",
+                    content=f"Questionário de avaliação com {len(s.quizzes)} questões.",
+                    quizzes=s.quizzes,
+                )
+            ]
+            s.information_items = info_items
+            s.instructional_elements = inst_elements
+
+            modules_list.append(Module(
+                id=s.id,
+                title=s.title,
+                summary=s.summary,
+                page_range=s.page_range,
+                concepts=s.concepts,
+                information_items=info_items,
+                instructional_elements=inst_elements,
+            ))
+        doc.conceptual_model = ConceptualModel(modules=modules_list, relationships=[])
+        doc.instructional_model = InstructionalModel(modules=modules_list)
     except Exception as e:
         import logging as _logging
-        _logging.getLogger(__name__).warning(f"Erro na auditoria do Agente Revisor: {e}")
+        _logging.getLogger(__name__).warning(f"Erro ao instanciar modelos EDUCOM.ML: {e}")
     
     record_time("pipeline_total", time.perf_counter() - pipeline_start)
     return doc

@@ -115,20 +115,19 @@ Esta documentação complementa o projeto **AGENTE-DE-I.A** com sugestões de me
 
 ---
 
-### 7. **22-agente-revisor-anti-alucinacao.md** 🔍🤖
-**Foco**: Auditoria de Saída, Validação de Testes e Mitigação de Alucinações  
+### 7. **22-agente-revisor-anti-alucinacao.md** 🏗️🎓
+**Foco**: Arquitetura do Agente de IA: Metamodelo EDUCOM.ML (MC e MI) e Pipeline RAG  
 **Público**: Desenvolvedores, pesquisadores de IA, orientação do TCC  
-**Tempo leitura**: ~20 minutos  
+**Tempo leitura**: ~15 minutos  
 
 **Conteúdo**:
-- ✅ Arquitetura expandida com Agente Revisor (Critic/Evaluator Pattern)
-- ✅ 4 Camadas de Auditoria (Fidelidade, Pedagógica, Schema JSON, Assets Visuais)
-- ✅ Mapeamento direto com o fluxograma EDUCON-AC
-- ✅ Exemplo completo de implementação Python (`ContentReviewerAgent`)
-- ✅ Feedback Loop em tempo real e de longo prazo (Módulo de Ajuste e Aprendizado)
-- ✅ Recomendações para escrita dos Capítulos 3 e 4 do TCC
+- ✅ Fase 0: Ingestão Semântica, Chunking e Vetorização (ChromaDB / PostgreSQL pgvector)
+- ✅ Fase 1: Instanciação do Modelo Conceitual (MC) - Módulos, Conceitos, Relações *part-of* / *type-of*
+- ✅ Fase 2: Instanciação do Modelo Instrucional (MI) - Categorização CDT (Fato, Princípio, Procedimento, Conceito)
+- ✅ Gerador de Testes: 5 a 10 questões de avaliação com fundamentação textual
+- ✅ Transformação MDE: Exportação tipada para o PSM (Flutter/Dart)
 
-**Por que usar**: **Essencial para atender recomendação da orientação** — garante zero alucinações e respostas 100% estruturadas no aplicativo final.
+**Por que usar**: **Especificação arquitetural oficial do Agente de IA** — demonstra o alinhamento rigoroso entre PLN, RAG e MDE.
 
 ---
 

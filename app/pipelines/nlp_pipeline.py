@@ -103,6 +103,17 @@ def get_model_manager():
         _model_manager = ModelManager(gguf_path=gguf_path, hf_model='distilgpt2')
     return _model_manager
 
+def call_llm(prompt: str, max_tokens: int = 1000) -> str:
+    """Invoca o LLM ativo com cache automático por hash de prompt."""
+    prompt_hash = hashlib.md5(prompt.encode()).hexdigest()
+    cached = _llm_cache_get(prompt_hash)
+    if cached is not None:
+        return cached
+    mm = get_model_manager()
+    raw = mm.generate(prompt, max_tokens=max_tokens)
+    _llm_cache_set(prompt_hash, raw)
+    return raw
+
 def normalize_extracted_text(text: str) -> str:
     """Fix garbled PDF text: insert spaces between concatenated words.
     

@@ -1,4 +1,3 @@
-import chromadb
 import os
 import re
 from typing import List, Dict, Any
@@ -12,14 +11,19 @@ class VectorStoreManager:
         self.persist_dir = persist_dir
         os.makedirs(persist_dir, exist_ok=True)
         
-        # Cliente persistente (armazena dados em disco)
-        self.client = chromadb.PersistentClient(path=persist_dir)
-        
-        # Coleção padrão para PDFs
-        self.collection = self.client.get_or_create_collection(
-            name="educacao_docs",
-            metadata={"hnsw:space": "cosine"}  # Busca por cosseno
-        )
+        try:
+            import chromadb
+            # Cliente persistente (armazena dados em disco)
+            self.client = chromadb.PersistentClient(path=persist_dir)
+            
+            # Coleção padrão para PDFs
+            self.collection = self.client.get_or_create_collection(
+                name="educacao_docs",
+                metadata={"hnsw:space": "cosine"}  # Busca por cosseno
+            )
+        except ImportError:
+            self.client = None
+            self.collection = None
     
     def add_document_chunks(
         self,
