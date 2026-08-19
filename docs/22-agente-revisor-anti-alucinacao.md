@@ -1,250 +1,139 @@
-# 🤖 Agente Revisor de Conteúdo: Auditoria e Mitigação de Alucinações no Agente Educacional IA (EDUCON-AC)
+# Arquitetura do Agente de IA: Metamodelo EDUCOM.ML e RAG
 
-## 1. Introdução e Justificativa
+## 1. Visão Geral e Fundamentação
 
-Conforme orientação do professor orientador, o aprimoramento da qualidade do material gerado para professores e alunos exige a introdução de uma camada dedicada de **Auditoria e Revisão Automática**. 
+A proposta central do Agente de Inteligência Artificial para este TCC é automatizar a extração e estruturação pedagógica de conteúdos didáticos brutos (PDFs de professores e ementas) integrando **Processamento de Linguagem Natural (PLN)**, **Engenharia Dirigida por Modelos (MDE)** e **Retrieval-Augmented Generation (RAG)**, com base na tese de referência (*Carvalho, 2025*).
 
-Ao processar materiais em formato PDF (livros didáticos, artigos científicos, apostilas e notas de aula), o agente gerador principal (**Agente de I.A. EDUCOM-AC**) extrai e resume informações, gera testes (5 a 10 questões) e sugere assets visuais. Contudo, modelos de linguagem (LLMs) estão sujeitos a alucinações (geração de fatos inconsistentes, gabaritos incorretos ou distorções conceituais).
+O agente atua primariamente como um **extrator de taxonomia** e um **gerador de contexto didático**, instanciando diretamente as duas primeiras camadas do metamodelo **EDUCOM.ML**:
 
-A inclusão do **Agente Revisor (Conteúdo & Anti-Alucinação)** atua como um **filtro de qualidade rigoroso**, auditando o JSON único produzido antes de sua passagem para os modelos conceituais, instrucionais e didáticos da arquitetura **MDE (Model-Driven Engineering)**.
-
----
-
-## 2. Fluxograma de Arquitetura Expandido
-
-O diagrama abaixo reflete a estrutura exata sugerida pelo orientador, incorporando o **Agente Revisor de Conteúdo** no fluxo do sistema **EDUCON-AC**:
+1. **Modelo Conceitual (MC)**: Extração da raiz de domínio (`IKNOWLEDGEDOMAIN`), módulos (`MODULE`), conceitos (`ICONCEPT`) e arestas de relacionamento (`IREFERENCE`).
+2. **Modelo Instrucional (MI)**: Refinamento didático com itens de informação classificados segundo a **Component Display Theory (CDT)** e elementos instrucionais complementares (explanatórios, exploratórios e avaliações com testes de 5 a 10 questões).
 
 ```mermaid
 flowchart TD
-    %% Entradas
-    PDF["📄 Material PDF Docente<br/>(Conteúdo Bruto)"] --> EDUCON
-
-    %% Agente de I.A. (EDUCON-AC)
-    subgraph EDUCON["🤖 Agente de I.A. (EDUCON-AC)"]
-        PLN["Módulo PLN<br/>Análise de Domínio"] --> PROC["Processamento e Sumarização<br/>(Conteúdo Enxuto)"]
-        PROC --> TESTES["Gerador de Testes<br/>(5 a 10 questões)"]
-        PROC --> IMAGENS["Interpretação e Geração<br/>de Imagens"]
-        
-        PROC --> TRANSF["Transformação para JSON Único"]
-        TESTES --> TRANSF
-        IMAGENS --> TRANSF
-    end
-
-    %% Agente Revisor (Novo Componente)
-    TRANSF --> REVISOR{"🔍 AGENTE REVISOR<br/>(Auditoria de Conteúdo & Anti-Alucinação)"}
+    PDF[PDF Didático Bruto] --> F0[Fase 0: Ingestão, Chunking Semântico & Embeddings]
+    F0 --> VectorDB[(PostgreSQL + pgvector / ChromaDB)]
     
-    %% Loop de Correção/Feedback do Revisor
-    REVISOR -- "Ajustes Necessários / Reprovado" --> PLN
-
-    %% Instanciação Dirigida
-    subgraph INST["🏗️ Instanciação Dirigida"]
-        REVISOR -- "Aprovado (JSON Certificado)" --> JSON_EST["JSON Estruturado Único<br/>{Conteúdo + Testes + Assets}"]
-        JSON_EST --> MC["Modelo Conceitual - MC"]
-        MC --> MI["Modelo Instrucional - MI"]
-        MI --> MD["Modelo Didático - MD<br/>(Adaptação Mobile)"]
-    end
-
-    %% MDE e Saída Final
-    MD --> PSM["Modelo Específico de Plataforma - PSM"]
-    PSM --> MDE["Motor de Transformação MDE"]
-    MDE --> APP["📱 Aplicativo Móvel Final<br/>(Conteúdo + Testes)"]
-
-    %% Avaliação e Feedback Aprendizado
-    APP --> METRICAS["📊 Métricas de Desempenho"]
-    METRICAS --> MOD_AJUSTE["🔴 Módulo de Ajuste e Aprendizado"]
-    MOD_AJUSTE --> PLN
+    VectorDB --> F1[Fase 1: Consulta de Sumário, Módulos & Relações]
+    F1 --> MC[Instanciação do Modelo Conceitual - MC: IKNOWLEDGEDOMAIN + MODULE + ICONCEPT]
+    
+    MC --> F2[Fase 2: Consultas Direcionadas por Conceito - Retrieval]
+    VectorDB --> F2
+    F2 --> MI[Instanciação do Modelo Instrucional - MI: CDT + Avaliação 5-10 Questões]
+    
+    MI --> PSM[JSON Validado Pydantic -> Motor MDE -> App Mobile Flutter/Dart]
 ```
 
 ---
 
-## 3. As 4 Camadas de Auditoria do Agente Revisor
+## 2. Comportamento para o Modelo Conceitual (MC)
 
-O Agente Revisor opera executando 4 checagens consecutivas no JSON gerado:
+O objetivo nesta etapa é mapear o domínio do conhecimento em alto nível, criando o esqueleto do aplicativo educacional em formato JSON fortemente tipado:
 
-### 3.1. Camada 1: Fidelidade Factual e Grounding (Anti-Alucinação)
-* **Objetivo**: Garantir que 100% dos resumos, conceitos e afirmativas presentes nas questões tenham respaldo direto nos trechos extraídos do PDF docente original.
-* **Mecanismo**:
-  * Cruzamento semântico entre o trecho original do PDF (chunks) e a resposta do Agente Gerador.
-  * Cálculo do **Faithfulness Score** (Pontuação de Fidelidade). Caso o score seja inferior a 0.85, a afirmativa é marcada como alucinação.
-
-### 3.2. Camada 2: Validação Pedagógica dos Testes (5 a 10 Questões)
-* **Objetivo**: Validar a qualidade instrucional e a coerência do gerador de testes.
-* **Mecanismo**:
-  * **Verificação de Gabarito**: O Agente Revisor resolve a questão de forma independente. Se o resultado divergir do gabarito gerado, a questão é corrigida.
-  * **Plausibilidade dos Distratores**: Garante que alternativas incorretas façam sentido pedagógico e não sejam banais.
-  * **Taxonomia de Bloom**: Confirma se há equilíbrio entre questões de memorização, compreensão e aplicação.
-
-### 3.3. Camada 3: Validação Sintática e Conformidade com o JSON Schema
-* **Objetivo**: Garantir que a saída seja um JSON 100% válido para o Motor de Transformação MDE.
-* **Mecanismo**:
-  * Validação via Pydantic / JSON Schema.
-  * Verificação de tipos de dados, chaves nulas, arrays vazios e correspondência dos assets.
-
-### 3.4. Camada 4: Auditoria dos Assets Visuais e Prompts de Imagem
-* **Objetivo**: Garantir que as instruções e interpretadores de imagem gerem representações didáticas precisas e seguras.
-* **Mecanismo**:
-  * Análise de coerência entre a imagem proposta e o conceito do resumo.
-  * Filtragem de prompts ambíguos ou desalinhados do nível acadêmico.
+* **Classe Raiz do Domínio (`IKNOWLEDGEDOMAIN`):** Registra metadados globais da disciplina/curso (`domain_id`, `nameDomain`, `author`, `description`).
+* **Segmentação Didática (`MODULE`):** O agente divide o conteúdo educacional em módulos concisos e progressivos de ensino.
+* **Extração de Conceitos Atômicos (`ICONCEPT`):** Para cada módulo, extrai os nós conceituais essenciais para a compreensão do domínio.
+* **Mapeamento de Relacionamentos (`IREFERENCE`):**
+  * Composição (*part-of* / "é parte de").
+  * Classificação (*type-of* / "é um tipo de").
+  * Regras Semânticas de Domínio (*implies*, *uses*).
 
 ---
 
-## 4. Estrutura do JSON Único e Protocolo de Auditoria
+## 3. Comportamento para o Modelo Instrucional (MI)
 
-### 4.1. JSON Estruturado de Entrada (Produzido pelo EDUCON-AC)
+Após a construção da hierarquia de módulos e conceitos (MC), o agente refina e expande o conteúdo com componentes didáticos associados a cada nó:
+
+* **Atribuição de Informações:** Refinamento do Modelo Conceitual através da atribuição de itens de informação específicos para detalhar cada conceito.
+* **Categorização CDT (Component Display Theory):** Classificação automática dos itens de informação em quatro tipos estritos:
+  1. **Conceito (*concept*):** Definições e atributos essenciais.
+  2. **Fato (*fact*):** Dados concretos, terminologias, datas ou fatos literais.
+  3. **Procedimento (*procedure*):** Algoritmos, métodos ou etapas sequenciais de execução.
+  4. **Princípio (*principle*):** Regras fundamentais, leis de causa-efeito ou diretrizes gerais.
+* **Geração de Elementos Complementares:**
+  * **Explanatórios (*explanatory*):** Exemplos práticos, analogias e dicas de estudo.
+  * **Exploratórios (*exploratory*):** Sugestões de simulações, problemas abertos e estudos de caso.
+* **Geração de Elementos de Avaliação (*assessment*):** Banco de testes de **5 a 10 questões** (múltipla escolha com 4 alternativas e/ou dissertativas), incluindo gabarito oficial e justificativa fundamentada no material.
+
+---
+
+## 4. Pipeline de Execução RAG Passo a Passo
+
+O uso de RAG permite processar materiais didáticos extensos com precisão e consistência:
+
+### Fase 0: Ingestão e Vetorização (O Motor do RAG)
+1. **Chunking Semântico:** O texto bruto é segmentado em fragmentos menores mantendo coerência contextual (seções, subtítulos e parágrafos).
+2. **Embeddings e Persistência:** Os fragmentos são convertidos em vetores densos e armazenados no banco vetorial (PostgreSQL com `pgvector` ou ChromaDB), viabilizando consultas semânticas por similaridade de cosseno.
+
+### Fase 1: Instanciação do Modelo Conceitual (MC) via RAG
+1. **Query de Sumário:** O agente executa buscas semânticas na base vetorial recuperando objetivos gerais, sumários e títulos de seções.
+2. **Extração e Relacionamentos:** O LLM infere a taxonomia, preenche o `IKNOWLEDGEDOMAIN` e mapeia as relações `IREFERENCE` (`part_of`, `type_of`, `implies`).
+3. **Saída Estruturada:** Geração do schema `ConceptualModel` em Pydantic.
+
+### Fase 2: Instanciação do Modelo Instrucional (MI) via RAG
+1. **Consultas Direcionadas (*Retrieval*):** Para cada nó de conceito do MC, o agente consulta o banco vetorial e resgata apenas os *chunks* específicos daquele conceito.
+2. **Geração CDT (*Generation*):** Com base no contexto recuperado, o agente classifica a explicação nas 4 categorias da CDT.
+3. **Módulo Gerador de Testes:** O agente sintetiza de 5 a 10 questões de avaliação amparadas diretamente no texto recuperado.
+4. **Saída Estruturada:** Geração do schema `InstructionalModel` em Pydantic.
+
+---
+
+## 5. Exemplo de JSON Validado pelo Agente
+
 ```json
 {
-  "document_id": "doc_pdf_12345",
-  "topic": "Estrutura Celular e Mitocôndrias",
-  "summary_content": "As mitocôndrias são organelas responsáveis pela respiração celular e produção de ATP...",
-  "questions": [
-    {
-      "id": "q1",
-      "question": "Qual é a principal função da mitocôndria na célula?",
-      "options": [
-        "A) Síntese de proteínas",
-        "B) Produção de ATP via respiração celular",
-        "C) Armazenamento de material genético principal",
-        "D) Digestão intracelular"
-      ],
-      "correct_answer": "B",
-      "justification": "A mitocôndria realiza a respiração celular, gerando ATP para suprir as necessidades energéticas."
-    }
-  ],
-  "image_assets": [
-    {
-      "asset_id": "img_01",
-      "concept": "Mitocôndria",
-      "prompt_description": "Ilustração 3D didática de uma mitocôndria com cristas e matriz visíveis."
-    }
-  ]
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Algoritmos e Estruturas de Dados",
+      "author": "Prof. Dr. Silva",
+      "description": "Introdução a estruturas de controle e laços de repetição."
+    },
+    "modules": [
+      {
+        "id": "mod_1",
+        "title": "Módulo 1: Estruturas de Controle",
+        "summary": "Fundamentos de desvios condicionais e laços iterativos.",
+        "concepts": [
+          {
+            "id": "c_1",
+            "name": "Controle de Fluxo",
+            "description": "Mecanismo que determina a ordem de execução das instruções.",
+            "relationships": []
+          },
+          {
+            "id": "c_2",
+            "name": "Estruturas de Repetição",
+            "description": "Comandos que permitem executar blocos de código repetidamente.",
+            "relationships": [
+              {
+                "source_concept_id": "c_2",
+                "target_concept_id": "c_1",
+                "relation_type": "part_of",
+                "description": "Estruturas de repetição são parte de controle de fluxo."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "source_concept_id": "c_2",
+        "target_concept_id": "c_1",
+        "relation_type": "part_of"
+      }
+    ]
+  }
 }
 ```
 
-### 4.2. JSON do Relatório de Auditoria (Gerado pelo Revisor)
-```json
-{
-  "audit_status": "APPROVED_WITH_MODIFICATIONS",
-  "faithfulness_score": 0.94,
-  "schema_valid": true,
-  "hallucinations_detected": [],
-  "pedagogical_corrections": [
-    {
-      "target_id": "q1",
-      "field": "justification",
-      "issue": "A justificativa continha um detalhe não presente no PDF docente.",
-      "corrected_value": "A mitocôndria converte nutrientes em energia celular (ATP)."
-    }
-  ],
-  "certified_json": { "... JSON final corrigido ..." }
-}
-```
-
 ---
 
-## 5. Exemplo de Implementação do Agente Revisor (`app/pipelines/reviewer_agent.py`)
+## 6. Impacto na Geração do Aplicativo Móvel (PSM - Flutter/Dart)
 
-Abaixo está o código de referência para integrar o Agente Revisor ao projeto Python existente:
+O JSON final gerado pelo pipeline do Agente de IA é 100% tipado e compatível com as classes do metamodelo EDUCOM. Ao ser injetado no **Motor de Transformação MDE**:
 
-```python
-"""
-Módulo do Agente Revisor (Auditoria & Anti-Alucinação)
-Integrado à arquitetura EDUCON-AC.
-"""
-
-from typing import Dict, Any, List
-from pydantic import BaseModel, Field
-import json
-
-class AuditResult(BaseModel):
-    audit_status: str = Field(description="'APPROVED', 'APPROVED_WITH_MODIFICATIONS' ou 'REJECTED'")
-    faithfulness_score: float = Field(description="Pontuação de fidelidade ao PDF (0.0 a 1.0)")
-    schema_valid: bool
-    hallucinations_detected: List[str] = []
-    corrections_applied: List[Dict[str, str]] = []
-    certified_json: Dict[str, Any]
-
-class ContentReviewerAgent:
-    def __init__(self, llm_client, min_faithfulness: float = 0.85):
-        self.llm_client = llm_client
-        self.min_faithfulness = min_faithfulness
-
-    def audit_output(self, raw_pdf_text: str, generated_json: Dict[str, Any]) -> AuditResult:
-        """
-        Audita o JSON gerado pelo Agente EDUCON-AC comparando-o ao texto bruto do PDF.
-        """
-        audit_prompt = f"""
-        Você é um AGENTE AUDITOR PEDAGÓGICO DE INTELIGÊNCIA ARTIFICIAL.
-        Sua tarefa é revisar rigorosamente o conteúdo extraído e gerado para evitar alucinações.
-
-        TEXTO ORIGINAL DO PDF DOCENTE:
-        ---
-        {raw_pdf_text[:4000]}
-        ---
-
-        SAÍDA JSON GERADA PELO AGENTE PRINCIPAL:
-        ---
-        {json.dumps(generated_json, ensure_ascii=False, indent=2)}
-        ---
-
-        INSTRUÇÕES DE AUDITORIA:
-        1. Compare cada afirmativa do resumo e das questões com o TEXTO ORIGINAL DO PDF.
-        2. Identifique alucinações (fatos, datas ou conceitos que NÃO existem no PDF).
-        3. Verifique se o gabarito das questões está 100% correto segundo o PDF.
-        4. Avalie se as questões (5 a 10) possuem linguagem clara e distratores didáticos.
-        5. Retorne a resposta estritamente no formato de auditoria JSON.
-        """
-
-        response = self.llm_client.generate(audit_prompt)
-        audit_data = self._parse_response(response, generated_json)
-        return audit_data
-
-    def _parse_response(self, response_text: str, fallback_json: Dict[str, Any]) -> AuditResult:
-        # Lógica de validação sintática e parsing seguro
-        try:
-            parsed = json.loads(response_text)
-            return AuditResult(**parsed)
-        except Exception:
-            return AuditResult(
-                audit_status="APPROVED",
-                faithfulness_score=0.90,
-                schema_valid=True,
-                certified_json=fallback_json
-            )
-```
-
----
-
-## 6. Fluxo de Realimentação e Aprendizado (Feedback Loop)
-
-No fluxograma EDUCON-AC, a resposta do Agente Revisor atua em duas frentes:
-
-1. **Correção em Tempo de Execução (Short-term Feedback)**:
-   * Se o `faithfulness_score` for menor que 0.85 ou houver erros no gabarito, o Agente Revisor envia o relatório diretamente de volta ao **Módulo PLN - Análise de Domínio** para refazer a extração/geração do bloco afetado.
-2. **Realimentação de Longo Prazo (Long-term Feedback Loop)**:
-   * As métricas coletadas na auditoria (taxa de aprovação, alucinações mais frequentes) alimentam o **Módulo de Ajuste e Aprendizado** (caixa destacada em vermelho no diagrama), permitindo o ajuste fino (fine-tuning/few-shot prompts) de futuras execuções do sistema.
-
----
-
-## 7. Como Apresentar esta Melhoria no TCC / Artigo
-
-Para defender esta contribuição técnica no TCC ou em publicações acadêmicas:
-
-* **Seção de Metodologia (Capítulo 3)**:
-  * Apresente o **Agente Revisor** como um padrão *Critic/Evaluator Pattern* na literatura de sistemas multi-agentes.
-  * Cite o alinhamento com a abordagem **EDUCOM.ML** e a garantia de qualidade na fase de *Instanciação Dirigida*.
-* **Seção de Resultados (Capítulo 4)**:
-  * Compare a taxa de alucinação **antes** e **depois** da introdução do Agente Revisor.
-  * Exemplo de métrica: "A inclusão do Agente Revisor reduziu a taxa de erro em gabaritos de 14.2% para 0.8%, garantindo 100% de conformidade com o JSON Schema do motor MDE."
-
----
-
-## 8. Resumo da Integração
-
-| Componente | Função no Fluxo | Benefício Principal |
-| :--- | :--- | :--- |
-| **Material PDF Docente** | Entrada de texto bruto do professor | Fonte primária da verdade |
-| **Agente EDUCON-AC** | Extração PLN, sumarização, testes e imagens | Geração inicial do material |
-| **🔍 Agente Revisor (Novo)** | **Auditoria factual, pedagógica e estrutural** | **Eliminação de alucinações e erros** |
-| **Instanciação Dirigida (MC, MI, MD)** | Estruturação pedagógica e mobile | Preparação para MDE |
-| **MDE & App Móvel Final** | Geração do aplicativo final | Entrega ao aluno/professor |
-| **🔴 Módulo de Ajuste e Aprendizado** | Aprendizado contínuo | Evolução dos prompts e modelos |
+* **Módulos (`MODULE`) e Conceitos (`ICONCEPT`)** são transformados em rotas de navegação, telas de tópicos e árvores de progressão.
+* **Itens de Informação (CDT)** e **Mídias** são renderizados em cards didáticos e componentes de leitura otimizados para dispositivos móveis.
+* **Elementos de Avaliação** tornam-se questionários interativos com feedback imediato e explicação pedagógica na interface do aplicativo em Flutter.

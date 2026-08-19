@@ -35,7 +35,16 @@ def test_conceptual_model_schema():
         concepts=[c1, c2]
     )
     
-    cm = ConceptualModel(modules=[mod], relationships=[rel])
+    from app.models.schema import KnowledgeDomain
+    kd = KnowledgeDomain(
+        domain_id="d_01",
+        name_domain="Programação Estruturada",
+        author="Prof. Silva",
+        modules=[mod]
+    )
+    
+    cm = ConceptualModel(domain=kd, modules=[mod], relationships=[rel])
+    assert cm.domain.name_domain == "Programação Estruturada"
     assert len(cm.modules) == 1
     assert cm.modules[0].concepts[1].relationships[0].relation_type == RelationshipType.PART_OF
     assert cm.modules[0].concepts[0].name == "Algoritmos"

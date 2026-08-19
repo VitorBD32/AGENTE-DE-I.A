@@ -3,12 +3,15 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 from enum import Enum
 
-# ==========================================
-# 1. EDUCOM.ML - Metamodelo Estrito
-# ==========================================
+# =============================================================================
+# 1. EDUCOM.ML - Metamodelo Estrito (Ref: Carvalho, 2025)
+# =============================================================================
 
 class RelationshipType(str, Enum):
-    """Tipos de relacionamentos entre conceitos no Modelo Conceitual (MC)."""
+    """
+    Tipos de relacionamentos semânticos e hierárquicos (IREFERENCE).
+    Define as arestas direcionadas entre nós conceituais no Modelo Conceitual.
+    """
     PART_OF = "part_of"         # Composição: "é parte de"
     TYPE_OF = "type_of"         # Classificação/Taxonomia: "é um tipo de"
     IMPLIES = "implies"         # Semântica de domínio: "implica em"
@@ -16,14 +19,20 @@ class RelationshipType(str, Enum):
     ASSOCIATED_WITH = "associated_with"  # Associação genérica
 
 class ConceptRelationship(BaseModel):
-    """Relacionamento explícito entre nós conceituais."""
+    """
+    Mapeia a classe IREFERENCE do metamodelo EDUCOM.
+    Representa uma aresta de relacionamento hierárquico ou semântico no grafo conceitual.
+    """
     source_concept_id: str
     target_concept_id: str
     relation_type: RelationshipType = RelationshipType.ASSOCIATED_WITH
     description: Optional[str] = None
 
 class Concept(BaseModel):
-    """Conceito atômico extraído no Modelo Conceitual (MC)."""
+    """
+    Mapeia a classe ICONCEPT do metamodelo EDUCOM.
+    Representa um nó conceitual atômico pertencente a um módulo de ensino.
+    """
     id: str
     name: str
     description: Optional[str] = ""
@@ -37,7 +46,9 @@ class CDTCategory(str, Enum):
     PRINCIPLE = "principle"     # Causa-efeito, leis ou diretrizes
 
 class InformationItem(BaseModel):
-    """Item de Informação associado a um conceito e categorizado na CDT."""
+    """
+    Mapeia os Itens de Informação (InformationItem) associados a um conceito na CDT.
+    """
     id: str
     concept_id: str
     category: CDTCategory = CDTCategory.CONCEPT
@@ -52,7 +63,7 @@ class InstructionalCategory(str, Enum):
     ASSESSMENT = "assessment"   # Testes para medir evolução do aprendizado
 
 class Quiz(BaseModel):
-    """Questão de avaliação gerada pelo Agente de IA."""
+    """Questão de avaliação gerada pelo Agente de IA para a camada de Assessment."""
     question: str
     type: str = "multiple_choice"  # "multiple_choice" ou "essay"
     options: List[str] = Field(default_factory=list)
@@ -60,7 +71,10 @@ class Quiz(BaseModel):
     justification: str = ""
 
 class InstructionalElement(BaseModel):
-    """Elemento Instrucional complementar."""
+    """
+    Mapeia a classe InstructionalElement do metamodelo EDUCOM.
+    Contém recursos didáticos complementares, mídias e bancos de avaliação.
+    """
     id: str
     concept_id: Optional[str] = None
     module_id: Optional[str] = None
@@ -71,7 +85,10 @@ class InstructionalElement(BaseModel):
     media_urls: List[str] = Field(default_factory=list)
 
 class Module(BaseModel):
-    """Módulo de ensino segmentado no Modelo Conceitual e expandido no Modelo Instrucional."""
+    """
+    Mapeia a classe MODULE do metamodelo EDUCOM.
+    Representa um módulo de ensino conciso agrupando conceitos e recursos didáticos.
+    """
     id: str
     title: str
     summary: str = ""
@@ -80,18 +97,38 @@ class Module(BaseModel):
     information_items: List[InformationItem] = Field(default_factory=list)
     instructional_elements: List[InstructionalElement] = Field(default_factory=list)
 
+class KnowledgeDomain(BaseModel):
+    """
+    Mapeia a classe raiz IKNOWLEDGEDOMAIN do metamodelo EDUCOM.
+    Responsável por registrar os metadados globais do domínio de conhecimento modelado.
+    """
+    domain_id: str = "d_01"
+    name_domain: str = "Domínio de Conhecimento"
+    author: Optional[str] = "Docente"
+    creation_date: Optional[str] = None
+    description: Optional[str] = ""
+    modules: List[Module] = Field(default_factory=list)
+
 class ConceptualModel(BaseModel):
-    """Modelo Conceitual (MC) - Extração de Domínio em Alto Nível."""
+    """
+    Modelo Conceitual (MC) da EDUCOM.ML.
+    Encapsula a raiz IKNOWLEDGEDOMAIN e o grafo unificado de relacionamentos (IREFERENCE).
+    """
+    domain: KnowledgeDomain = Field(default_factory=KnowledgeDomain)
     modules: List[Module] = Field(default_factory=list)
     relationships: List[ConceptRelationship] = Field(default_factory=list)
 
 class InstructionalModel(BaseModel):
-    """Modelo Instrucional (MI) - Refinamento e Expansão Didática."""
+    """
+    Modelo Instrucional (MI) da EDUCOM.ML.
+    Refinamento e expansão didática sobre os módulos com itens CDT e avaliações.
+    """
+    domain_id: str = "d_01"
     modules: List[Module] = Field(default_factory=list)
 
-# ==========================================
-# 2. Compatibilidade com Pipeline & MDE
-# ==========================================
+# =============================================================================
+# 2. Compatibilidade com Downstream & MDE
+# =============================================================================
 
 class MobileCard(BaseModel):
     title: str

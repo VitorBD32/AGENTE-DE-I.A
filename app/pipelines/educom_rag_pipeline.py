@@ -3,6 +3,7 @@ import logging
 import re
 from typing import List, Dict, Any, Optional
 from app.models.schema import (
+    KnowledgeDomain,
     ConceptualModel,
     InstructionalModel,
     Module,
@@ -126,7 +127,20 @@ class EducomRAGPipeline:
             if not modules:
                 raise ValueError("Nenhum módulo retornado no parsing do JSON.")
 
-            return ConceptualModel(modules=modules, relationships=all_relationships)
+            domain_data = parsed.get("domain", {})
+            knowledge_domain = KnowledgeDomain(
+                domain_id=str(domain_data.get("domain_id", "d_01")),
+                name_domain=str(domain_data.get("name_domain") or domain_data.get("nameDomain") or "Domínio de Conhecimento"),
+                author=str(domain_data.get("author", "Docente")),
+                description=str(domain_data.get("description", "")),
+                modules=modules,
+            )
+
+            return ConceptualModel(
+                domain=knowledge_domain,
+                modules=modules,
+                relationships=all_relationships,
+            )
 
         except Exception as e:
             logger.warning(f"[Fase 1] Fallback heurístico na geração do MC: {e}")
@@ -388,4 +402,11 @@ class EducomRAGPipeline:
             summary=text[:200] + "...",
             concepts=concepts,
         )
-        return ConceptualModel(modules=[module], relationships=rels)
+        domain = KnowledgeDomain(
+            domain_id="d_01",
+            name_domain="Fundamentos do Domínio",
+            author="Docente",
+            description=text[:200] + "...",
+            modules=[module],
+        )
+        return ConceptualModel(domain=domain, modules=[module], relationships=rels)

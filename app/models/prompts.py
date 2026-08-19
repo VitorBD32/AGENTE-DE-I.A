@@ -6,15 +6,16 @@ QUESTIONS_PROMPT = "Gere 7 questões: 4 múltipla escolha (4 alternativas, respo
 CARDS_PROMPT = "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: {concept_text}"
 
 # ==========================================
-# Prompts EDUCOM.ML - Fase 1: Modelo Conceitual (MC)
+# Prompts EDUCOM.ML - Fase 1: Modelo Conceitual (MC - IKNOWLEDGEDOMAIN)
 # ==========================================
-CONCEPTUAL_MODEL_PROMPT = """Você é um especialista em Modelagem Conceitual Educacional e Metamodelo EDUCOM.ML.
-Analise o texto fornecido (índice, tópicos ou conteúdo bruto) e extraia a taxonomia do domínio em alto nível.
+CONCEPTUAL_MODEL_PROMPT = """Você é um especialista em Modelagem Conceitual Educacional e no Metamodelo EDUCOM.ML.
+Analise o texto didático fornecido e extraia a taxonomia do domínio em alto nível, instanciando a raiz IKNOWLEDGEDOMAIN e seus módulos/conceitos.
 
 Tarefas obrigatórias:
-1. Segmentar o conteúdo em módulos de ensino concisos.
-2. Para cada módulo, extrair os conceitos mais relevantes e fundamentais.
-3. Identificar os relacionamentos entre os conceitos extraídos:
+1. Extrair os metadados do domínio (nameDomain, autor se citado, descrição geral).
+2. Segmentar o conteúdo em módulos de ensino concisos (MODULE).
+3. Para cada módulo, extrair os conceitos atômicos mais relevantes (ICONCEPT).
+4. Mapear os relacionamentos semânticos e hierárquicos entre conceitos (IREFERENCE):
    - "part_of": Composição (é parte de)
    - "type_of": Classificação/Taxonomia (é um tipo de)
    - Semântica de domínio: "implies" (implica em) ou "uses" (utiliza)
@@ -22,12 +23,18 @@ Tarefas obrigatórias:
 Texto do documento:
 {context_text}
 
-Responda em formato JSON estrito:
+Responda EXCLUSIVAMENTE em formato JSON estrito:
 {{
+  "domain": {{
+    "domain_id": "d_01",
+    "name_domain": "Título do Domínio do Conhecimento",
+    "author": "Autor ou Instituição",
+    "description": "Objetivo geral do curso ou disciplina"
+  }},
   "modules": [
     {{
       "id": "mod_1",
-      "title": "Nome do Módulo",
+      "title": "Nome do Módulo de Ensino",
       "summary": "Resumo do módulo",
       "concepts": [
         {{
@@ -39,7 +46,7 @@ Responda em formato JSON estrito:
               "source_concept_id": "c_1",
               "target_concept_id": "c_2",
               "relation_type": "part_of",
-              "description": "Explicação da relação"
+              "description": "Explicação da relação hierárquica"
             }}
           ]
         }}
@@ -51,7 +58,7 @@ Responda em formato JSON estrito:
 """
 
 # ==========================================
-# Prompts EDUCOM.ML - Fase 2: Modelo Instrucional (MI)
+# Prompts EDUCOM.ML - Fase 2: Modelo Instrucional (MI - CDT & Avaliação)
 # ==========================================
 INSTRUCTIONAL_CDT_PROMPT = """Você é um especialista em Design Instrucional baseado na Component Display Theory (CDT) e EDUCOM.ML.
 Para o conceito "{concept_name}", utilize EXCLUSIVAMENTE o contexto textual recuperado da base didática para refinar o conteúdo.
@@ -69,7 +76,7 @@ Tarefas obrigatórias:
 Contexto didático recuperado:
 {retrieved_context}
 
-Responda em formato JSON estrito:
+Responda EXCLUSIVAMENTE em formato JSON estrito:
 {{
   "information_items": [
     {{
@@ -105,7 +112,7 @@ Requisitos obrigatórios:
 Contexto recuperado:
 {retrieved_context}
 
-Responda em formato JSON estrito:
+Responda EXCLUSIVAMENTE em formato JSON estrito:
 {{
   "quizzes": [
     {{
