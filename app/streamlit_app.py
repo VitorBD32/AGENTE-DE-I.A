@@ -14,6 +14,7 @@ import streamlit as st
 from app.core.processor import process_pdf_to_document
 from app.db.database import SessionLocal, init_db
 from app.db.crud import save_document_full_relational
+from app.pipelines.nlp_pipeline import format_section_title
 
 st.set_page_config(page_title="Agente Educacional IA - EDUCOM.ML", page_icon="📘", layout="wide")
 
@@ -91,6 +92,14 @@ if uploaded:
         st.session_state.current_file_hash = file_hash
     
     doc = st.session_state.processed_doc
+    if not doc.sections:
+        st.error(
+            "Fase 0 falhou: nenhum texto/seção foi extraído do PDF "
+            f"(rag_chunks={doc.metadata.get('rag_chunks_created', 0)}). "
+            "Verifique se o arquivo é PDF com texto selecionável (não só imagem escaneada) "
+            "e tente novamente com o Modo Turbo desmarcado."
+        )
+        st.stop()
     st.success(f"✅ Documento processado com sucesso: **{doc.title}**")
 
     # Botão de Exportação JSON MDE (PSM)
@@ -108,7 +117,8 @@ if uploaded:
     for i, sec in enumerate(doc.sections):
         st.markdown("---")
         page_range_str = f" (Páginas {sec.page_range[0]}-{sec.page_range[1]})" if sec.page_range else ""
-        display_title = sec.title if (sec.title and not sec.title.startswith("sec_")) else f"Módulo / Tópico {i+1}"
+        raw_display = sec.title if (sec.title and not sec.title.startswith("sec_")) else f"Módulo / Tópico {i+1}"
+        display_title = format_section_title(raw_display)
         st.subheader(f"📍 Tópico {i+1}: {display_title}{page_range_str}")
 
         if sec.summary:

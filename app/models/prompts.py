@@ -107,6 +107,7 @@ Com base EXCLUSIVAMENTE no contexto fornecido sobre "{concept_or_module}", gere 
 Requisitos obrigatórios:
 - Total de questões: entre 5 e 10 questões de alta qualidade didática.
 - Para questões de múltipla escolha: 4 alternativas claras (A, B, C, D), indicação da correta e justificativa fundamentada no texto.
+- VARIE a posição do gabarito: a alternativa correta NÃO deve ser sempre a letra A; distribua entre A, B, C e D.
 - Para questões dissertativas: pergunta clara, resposta esperada e justificativa fundamentada.
 
 Contexto recuperado:

@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import concurrent.futures
 from datetime import datetime
@@ -13,6 +14,8 @@ from app.pipelines.nlp_pipeline import (
     extract_concepts,
     generate_cards,
     generate_structured_questions,
+    format_section_title,
+    normalize_extracted_text,
 )
 from app.models.schema import Document, Section, MobileCard, Quiz, Concept
 from app.utils.metrics import record_time, get_token_report
@@ -54,8 +57,23 @@ def _normalize_cards(raw_cards: List[Any]) -> List[MobileCard]:
 
 def _normalize_quizzes(raw_questions: List[Any]) -> List[Quiz]:
     from app.pipelines.pdf_ingest import clean_ocr_text
+    from app.pipelines.nlp_pipeline import (
+        normalize_extracted_text,
+        build_randomized_mc_options,
+        reshuffle_mc_options,
+    )
     quizzes: List[Quiz] = []
-    for q in raw_questions:
+    letters = ["A", "B", "C", "D"]
+    content_distractors = [
+        "Afirmação inconsistente com o material didático.",
+        "Informação não mencionada no documento analisado.",
+        "Conclusão oposta ao que o texto apresenta.",
+        "Detalhe secundário sem apoio no trecho recuperado.",
+        "Generalização sem fundamentação no PDF.",
+        "Interpretação parcial que distorce o conceito central.",
+    ]
+
+    for qi, q in enumerate(raw_questions):
         if isinstance(q, dict):
             question = q.get('question') or q.get('prompt') or q.get('q') or ''
             answer = q.get('answer') or q.get('correct_answer') or q.get('a') or ''
@@ -69,38 +87,92 @@ def _normalize_quizzes(raw_questions: List[Any]) -> List[Quiz]:
             options = []
             qtype = 'generated'
 
-        clean_q = clean_ocr_text(str(question))
-        clean_a = clean_ocr_text(str(answer))
-        clean_j = clean_ocr_text(str(justification))
-        clean_opts = [clean_ocr_text(str(o)) for o in options]
+        clean_q = normalize_extracted_text(clean_ocr_text(str(question)))
+        clean_a = normalize_extracted_text(clean_ocr_text(str(answer)))
+        clean_j = normalize_extracted_text(clean_ocr_text(str(justification)))
+        clean_opts = [normalize_extracted_text(clean_ocr_text(str(o))) for o in options if str(o).strip()]
 
-        # Se justificativa ficou vazia, construir a partir da resposta/contexto
         if not clean_j and clean_a:
-            clean_j = f"Fundamentado no seguinte trecho extraído do PDF: \"{clean_a}\""
+            clean_j = f"Fundamentado no seguinte trecho extraído do PDF: \"{clean_a[:180]}\""
+
+        is_mc = str(qtype).lower() in ('multiple_choice', 'generated', 'mc', '')
+        if is_mc:
+            ans_letter = clean_a.strip().upper()[:1] if clean_a.strip().upper()[:1] in letters else None
+            if len(clean_opts) >= 4 and ans_letter:
+                # Já tem 4 opções: só reembaralha a posição do gabarito
+                clean_opts, clean_a = reshuffle_mc_options(clean_opts, ans_letter)
+            elif len(clean_opts) >= 4 and not ans_letter:
+                # Gabarito veio como texto longo: localiza e embaralha
+                clean_opts, clean_a = reshuffle_mc_options(clean_opts, clean_a)
+            else:
+                # Monta do zero com conteúdo do gabarito/justificativa e posição aleatória
+                correct_body = clean_a.strip()
+                if not correct_body or correct_body.upper() in letters:
+                    # Extrai trecho da justificativa entre aspas, se houver
+                    m = re.search(r'"([^"]{20,180})"', clean_j)
+                    correct_body = m.group(1) if m else (clean_j[:120] if clean_j else "Conforme o texto do documento.")
+                clean_opts, clean_a = build_randomized_mc_options(
+                    correct_body,
+                    content_distractors,
+                )
+            qtype = "multiple_choice"
 
         quizzes.append(Quiz(
             question=clean_q.strip(),
             type=qtype,
-            options=clean_opts,
+            options=clean_opts[:4],
             correct_answer=clean_a.strip(),
             justification=clean_j.strip(),
         ))
     return quizzes
 
 
+def _is_valid_concept_name(name: str) -> bool:
+    """Reject glued sentence fragments mistaken for ICONCEPT atoms."""
+    if not name:
+        return False
+    n = name.strip()
+    if len(n) < 3 or len(n) > 60:
+        return False
+    words = n.split()
+    if len(words) > 6:
+        return False
+    # Too many chars without space → PDF glue artifact
+    if len(words) == 1 and len(n) > 28:
+        return False
+    lower = n.lower()
+    junk_prefixes = (
+        "este ", "esta ", "isso ", "ode ", "odo ", "como ", "para ",
+        "estecap", "odoutorado", "issão", "issao",
+    )
+    if any(lower.startswith(p) for p in junk_prefixes):
+        return False
+    # Prefer terms with letters, not pure punctuation
+    if not re.search(r'[A-Za-záàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ]{3,}', n):
+        return False
+    return True
+
+
 def _normalize_concepts(raw_concepts: List[Any]) -> List[Concept]:
+    from app.pipelines.nlp_pipeline import normalize_extracted_text
     concepts: List[Concept] = []
     for i, c in enumerate(raw_concepts):
         if isinstance(c, Concept):
-            concepts.append(c)
+            name = normalize_extracted_text(c.name)
+            if not _is_valid_concept_name(name):
+                continue
+            concepts.append(Concept(id=c.id, name=name, description=c.description or "", relationships=c.relationships))
         elif isinstance(c, dict):
-            name = c.get('name') or c.get('concept') or ''
-            if not name:
+            name = normalize_extracted_text(str(c.get('name') or c.get('concept') or ''))
+            if not _is_valid_concept_name(name):
                 continue
             cid = c.get('id') or f'c_{i}'
-            concepts.append(Concept(id=str(cid), name=str(name)))
+            concepts.append(Concept(id=str(cid), name=name))
         else:
-            concepts.append(Concept(id=f'c_{i}', name=str(c)))
+            name = normalize_extracted_text(str(c))
+            if not _is_valid_concept_name(name):
+                continue
+            concepts.append(Concept(id=f'c_{i}', name=name))
     return concepts
 
 
@@ -134,14 +206,39 @@ def process_pdf_to_document(
             start_page=start_page,
             end_page=end_page
         )
+        # Se a Fase 0 devolver vazio (cache quebrado / worker falhou), força reextração
+        if not text or len(text.strip()) < 40:
+            import logging as _logging
+            _logging.getLogger(__name__).warning(
+                "Fase 0: texto extraído quase vazio (%s chars). Reextraindo sem cache.",
+                len((text or "").strip()),
+            )
+            text = extract_text_from_pdf(
+                pdf_path,
+                use_cache=False,
+                fast=False,
+                start_page=start_page,
+                end_page=end_page,
+            )
         record_time("extract_plain", time.perf_counter() - extraction_start)
         sections_data = segment_text(text)
+        if not sections_data and text and len(text.strip()) >= 40:
+            # Último recurso: uma seção única com o texto bruto
+            sections_data = [{
+                "id": "sec_0",
+                "title": "Conteúdo do Documento",
+                "content": text,
+                "page_range": [start_page, end_page or start_page],
+            }]
 
     def process_single_section(sec_data, idx: int, total_secs: int) -> Optional[Section]:
         section_start = time.perf_counter()
         content = sec_data.get('content', '') if isinstance(sec_data, dict) else str(sec_data)
         if not content:
             return None
+
+        # PDF costuma vir com palavras grudadas — normalizar antes do NLP/UI
+        content = normalize_extracted_text(content)
 
         print(f"[NLP] Iniciando IA na seção {idx+1}/{total_secs} ({len(content)} caracteres)...")
 
@@ -171,7 +268,8 @@ def process_pdf_to_document(
             print(f"[NLP] IA concluiu seção {idx+1}/{total_secs} em {elapsed:.1f}s")
 
         section_id = str(sec_data.get('id', f'sec_{idx}')) if isinstance(sec_data, dict) else f'sec_{idx}'
-        section_title = str(sec_data.get('title') or sec_data.get('id') or 'Seção') if isinstance(sec_data, dict) else 'Seção'
+        raw_title = str(sec_data.get('title') or sec_data.get('id') or 'Seção') if isinstance(sec_data, dict) else 'Seção'
+        section_title = format_section_title(raw_title)
         page_range = _normalize_page_range(sec_data.get('page_range') if isinstance(sec_data, dict) else None)
 
         # ── Criação da Seção EDUCOM ──────────────────────────────────────────

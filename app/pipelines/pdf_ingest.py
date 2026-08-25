@@ -24,6 +24,92 @@ PDF_DPI = int(os.environ.get('PDF_DPI', '100'))
 
 logger = logging.getLogger(__name__)
 
+# Bump when extraction quality changes so empty/broken caches are ignored
+TEXT_CACHE_VERSION = "v3_resilient"
+
+
+def _fix_glued_spaces_light(text: str) -> str:
+    """Lightweight spacing fix safe for ProcessPool workers (no NLP imports)."""
+    if not text:
+        return text
+    text = re.sub(r'([a-záàâãéèêíïóôõúüç])([A-ZÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ])', r'\1 \2', text)
+    text = re.sub(r'(\d)([A-Za-záàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ])', r'\1 \2', text)
+    text = re.sub(r'([A-Za-záàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ])(\d)', r'\1 \2', text)
+    text = re.sub(r'([.;,:!?])([A-Za-záàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ])', r'\1 \2', text)
+    text = re.sub(r' {2,}', ' ', text)
+    return text.strip()
+
+
+def _reconstruct_text_from_pymupdf_words(page) -> str:
+    """Rebuild page text from word boxes so academic PDFs keep spaces."""
+    try:
+        words = page.get_text("words") or []
+    except Exception:
+        return ""
+    if not words:
+        return ""
+
+    # words: (x0, y0, x1, y1, "word", block_no, line_no, word_no)
+    words = sorted(words, key=lambda w: (round(float(w[1]), 1), float(w[0])))
+    lines = []
+    current_line = []
+    prev = None
+
+    for w in words:
+        token = (w[4] or "").strip()
+        if not token:
+            continue
+        if prev is None:
+            current_line.append(token)
+            prev = w
+            continue
+
+        y_mid = (float(w[1]) + float(w[3])) / 2
+        prev_mid = (float(prev[1]) + float(prev[3])) / 2
+        same_line = abs(float(w[1]) - float(prev[1])) < 4.0 or abs(y_mid - prev_mid) < 4.0
+        if not same_line:
+            if current_line:
+                lines.append(" ".join(current_line))
+            current_line = [token]
+        else:
+            current_line.append(token)
+        prev = w
+
+    if current_line:
+        lines.append(" ".join(current_line))
+    return "\n".join(lines).strip()
+
+
+def _extract_text_from_pymupdf_page(page, fast: bool = False, dpi: int = 100) -> str:
+    """Multi-strategy extraction for one PyMuPDF page. Never silently prefer empty."""
+    candidates = []
+
+    for getter in (
+        lambda: _reconstruct_text_from_pymupdf_words(page),
+        lambda: (page.get_text("text") or "").strip(),
+        lambda: (page.get_text() or "").strip(),
+    ):
+        try:
+            txt = getter()
+            if txt and len(txt.strip()) >= 5:
+                candidates.append(txt.strip())
+        except Exception:
+            continue
+
+    if candidates:
+        # Prefer the longest non-empty candidate (usually words-reconstruction)
+        return max(candidates, key=len)
+
+    if not fast:
+        try:
+            pix = page.get_pixmap(dpi=dpi)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            if _HAS_PYTESSERACT:
+                return (pytesseract.image_to_string(img, lang='por') or "").strip()
+        except Exception:
+            pass
+    return ""
+
 
 def clean_ocr_text(text: str) -> str:
     """Limpa texto extraído de PDF corrigindo artefatos de OCR e layout:
@@ -94,6 +180,10 @@ def clean_ocr_text(text: str) -> str:
     text = re.sub(r'[ \t]+', ' ', text)
     text = re.sub(r'\n{3,}', '\n\n', text)
 
+    # 8. Pós-correção leve de palavras grudadas (SEM importar nlp_pipeline —
+    #    isso quebrava ProcessPoolExecutor no Windows e gerava cache vazio)
+    text = _fix_glued_spaces_light(text)
+
     return text.strip()
 
 
@@ -115,31 +205,21 @@ def _worker_extract_page(args):
         if fitz:
             d = fitz.open(pdf_path)
             page = d.load_page(pnum)
-            txt = page.get_text().strip()
-            # if page has significant text, it's born-digital -> skip OCR
-            if not txt and not fast:
-                used_ocr = True
-                pix = page.get_pixmap(dpi=dpi)
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                if _HAS_PYTESSERACT:
-                    try:
-                        txt = pytesseract.image_to_string(img, lang='por')
-                    except Exception:
-                        txt = ''
-                else:
-                    txt = ''
+            txt = _extract_text_from_pymupdf_page(page, fast=fast, dpi=dpi)
+            used_ocr = (not txt) and (not fast)
             d.close()
             duration = time.perf_counter() - start
-            logger.debug("page=%s dur=%.3fs used_ocr=%s fast=%s", pnum, duration, used_ocr, fast)
-            return clean_ocr_text(txt)
-    except Exception:
-        # fallthrough to other methods below
-        pass
+            logger.debug("page=%s dur=%.3fs used_ocr=%s fast=%s chars=%s", pnum, duration, used_ocr, fast, len(txt or ""))
+            return clean_ocr_text(txt) if txt else ""
+    except Exception as e:
+        logger.warning("pymupdf page=%s failed: %s", pnum, e)
 
     # fallback: try pdfplumber
     try:
         import pdfplumber
         with pdfplumber.open(pdf_path) as pdf:
+            if pnum >= len(pdf.pages):
+                return ""
             page = pdf.pages[pnum]
             page_text = page.extract_text() or ""
             if (not page_text or len(page_text.strip()) < 10) and not fast:
@@ -154,9 +234,9 @@ def _worker_extract_page(args):
                     page_text = page_text or ""
             duration = time.perf_counter() - start
             logger.debug("page=%s dur=%.3fs used_ocr=%s fast=%s", pnum, duration, used_ocr, fast)
-            return clean_ocr_text(page_text)
-    except Exception:
-        logger.debug("page=%s failed, fast=%s", pnum, fast)
+            return clean_ocr_text(page_text) if page_text else ""
+    except Exception as e:
+        logger.warning("page=%s failed entirely: %s", pnum, e)
         return ""
 
 
@@ -195,9 +275,16 @@ def extract_text_from_pdf(
             if not chunk:
                 break
             h.update(chunk)
-    cache_file = os.path.join(TEXT_CACHE_DIR, h.hexdigest() + ".txt")
+    cache_file = os.path.join(TEXT_CACHE_DIR, f"{h.hexdigest()}.{TEXT_CACHE_VERSION}.txt")
     if use_cache and os.path.exists(cache_file):
-        return open(cache_file, "r", encoding="utf-8").read()
+        cached = open(cache_file, "r", encoding="utf-8").read()
+        # Nunca reutilizar cache vazio (foi a causa de sections=[] / rag_chunks=0)
+        if cached and len(cached.strip()) >= 40:
+            return cached
+        try:
+            os.remove(cache_file)
+        except Exception:
+            pass
 
     try:
         import fitz
@@ -236,18 +323,8 @@ def extract_text_from_pdf(
             import fitz
             d = fitz.open(pdf_path)
             for page in d:
-                page_text = page.get_text().strip()
-                if not page_text and not fast:
-                    pix = page.get_pixmap(dpi=PDF_DPI)
-                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                    if _HAS_PYTESSERACT:
-                        try:
-                            page_text = pytesseract.image_to_string(img, lang='por')
-                        except Exception:
-                            page_text = ''
-                    else:
-                        page_text = ''
-                texts.append(clean_ocr_text(page_text))
+                page_text = _extract_text_from_pymupdf_page(page, fast=fast, dpi=PDF_DPI)
+                texts.append(clean_ocr_text(page_text) if page_text else "")
             d.close()
         except Exception:
             try:
@@ -267,38 +344,78 @@ def extract_text_from_pdf(
                                     page_text = page_text or ""
                             except Exception:
                                 page_text = page_text or ""
-                        texts.append(clean_ocr_text(page_text))
+                        texts.append(clean_ocr_text(page_text) if page_text else "")
             except Exception:
                 raise
 
-        # write cache
-        with open(cache_file, "w", encoding="utf-8") as cf:
-            cf.write("\n".join(texts))
+        joined = "\n".join(texts)
+        if joined.strip():
+            with open(cache_file, "w", encoding="utf-8") as cf:
+                cf.write(joined)
         if return_cache_path:
             return cache_file
-        return "\n".join(texts)
+        return joined
 
     # process pages in parallel, writing incrementally to cache_file
-    with ProcessPoolExecutor(max_workers=workers) as ex:
-        # map preserves order; pass (pdf_path, index, fast, dpi)
-        args_iter = ((pdf_path, i, fast, PDF_DPI) for i in page_indices)
+    page_texts = []
+    try:
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            args_iter = ((pdf_path, i, fast, PDF_DPI) for i in page_indices)
+            page_texts = list(ex.map(_worker_extract_page, args_iter))
+    except Exception as e:
+        logger.warning("ProcessPool extraction failed (%s); falling back to sequential", e)
+        page_texts = []
+
+    joined = "\n".join(page_texts)
+    # Se o pool devolveu vazio, tenta sequencial (mais confiável no Windows)
+    if len(joined.strip()) < 40:
+        logger.warning(
+            "Parallel extraction returned %s chars; retrying sequential pymupdf/pdfplumber",
+            len(joined.strip()),
+        )
+        page_texts = []
+        try:
+            import fitz
+            d = fitz.open(pdf_path)
+            for i in page_indices:
+                page = d.load_page(i)
+                page_texts.append(clean_ocr_text(_extract_text_from_pymupdf_page(page, fast=fast, dpi=PDF_DPI)))
+            d.close()
+        except Exception as e:
+            logger.warning("Sequential pymupdf failed: %s", e)
+            try:
+                import pdfplumber
+                with pdfplumber.open(pdf_path) as pdf:
+                    for i in page_indices:
+                        if i >= len(pdf.pages):
+                            page_texts.append("")
+                            continue
+                        page_text = pdf.pages[i].extract_text() or ""
+                        page_texts.append(clean_ocr_text(page_text))
+            except Exception as e2:
+                logger.error("All PDF extractors failed: %s", e2)
+        joined = "\n".join(page_texts)
+
+    if joined.strip():
         with open(cache_file, "w", encoding="utf-8") as cf:
-            first = True
-            for page_text in ex.map(_worker_extract_page, args_iter):
-                # normalize
-                if not page_text:
-                    page_text = ""
-                # write separator and page text
-                if not first:
-                    cf.write("\n")
-                cf.write(page_text)
-                first = False
+            cf.write(joined)
+    elif os.path.exists(cache_file):
+        try:
+            os.remove(cache_file)
+        except Exception:
+            pass
 
     if return_cache_path:
         return cache_file
 
-    # return content
-    return open(cache_file, "r", encoding="utf-8").read()
+    if len(joined.strip()) < 40:
+        logger.error(
+            "extract_text_from_pdf produced almost no text (%s chars). "
+            "PDF may be scanned (needs OCR) or extraction failed.",
+            len(joined.strip()),
+        )
+
+    return joined
 
 
 if __name__ == "__main__":

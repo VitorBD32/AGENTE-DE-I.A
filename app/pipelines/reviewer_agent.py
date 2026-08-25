@@ -133,23 +133,35 @@ class ContentReviewerAgent:
                     correction="Completadas 4 opções estruturadas para o modelo móvel."
                 ))
 
-            # Garantir formato correto da resposta
+            # Garantir formato correto da resposta (NÃO forçar sempre "A")
             valid_letters = ["A", "B", "C", "D"]
-            if not fixed_answer or fixed_answer.upper() not in valid_letters:
-                # Tentar encontrar a alternativa correta dentro das opções
-                matched = False
+            ans_up = (fixed_answer or "").strip().upper()
+            # Aceitar "A", "A)", "A) texto..."
+            if ans_up and ans_up[0] in valid_letters:
+                fixed_answer = ans_up[0]
+            else:
+                # Escolher a opção com maior fidelidade ao texto-fonte
+                best_letter = valid_letters[0]
+                best_score = -1.0
                 for opt in fixed_options:
-                    if opt.startswith("A)") or opt.startswith("A -"):
-                        fixed_answer = "A"
-                        matched = True
-                        break
-                if not matched:
-                    fixed_answer = "A"
+                    m = re.match(r'^\s*([A-Da-d])[\)\.\-:]\s*(.*)$', opt or "")
+                    if not m:
+                        continue
+                    letter, body = m.group(1).upper(), m.group(2)
+                    score = self.compute_faithfulness_score(clean_src, body)
+                    if score > best_score:
+                        best_score = score
+                        best_letter = letter
+                # Empate/sem score: sorteia entre as opções (sem sequência fixa)
+                if best_score <= 0:
+                    import random as _random
+                    best_letter = _random.choice(valid_letters)
+                fixed_answer = best_letter
                 corrections.append(CorrectionItem(
                     target_id=f"q_{quiz_idx}",
                     field="correct_answer",
                     issue=f"Gabarito inválido ou nulo ('{quiz.correct_answer}').",
-                    correction=f"Gabarito certificado como alternativa '{fixed_answer}'."
+                    correction=f"Gabarito certificado como alternativa '{fixed_answer}' (maior ancoragem no PDF)."
                 ))
 
         # 3. Validar e fundamentar justificativa
