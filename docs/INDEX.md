@@ -115,6 +115,22 @@ Esta documentação complementa o projeto **AGENTE-DE-I.A** com sugestões de me
 
 ---
 
+### 7. **22-agente-revisor-anti-alucinacao.md** 🏗️🎓
+**Foco**: Arquitetura do Agente de IA: Metamodelo EDUCOM.ML (MC e MI) e Pipeline RAG  
+**Público**: Desenvolvedores, pesquisadores de IA, orientação do TCC  
+**Tempo leitura**: ~15 minutos  
+
+**Conteúdo**:
+- ✅ Fase 0: Ingestão Semântica, Chunking e Vetorização (ChromaDB / PostgreSQL pgvector)
+- ✅ Fase 1: Instanciação do Modelo Conceitual (MC) - Módulos, Conceitos, Relações *part-of* / *type-of*
+- ✅ Fase 2: Instanciação do Modelo Instrucional (MI) - Categorização CDT (Fato, Princípio, Procedimento, Conceito)
+- ✅ Gerador de Testes: 5 a 10 questões de avaliação com fundamentação textual
+- ✅ Transformação MDE: Exportação tipada para o PSM (Flutter/Dart)
+
+**Por que usar**: **Especificação arquitetural oficial do Agente de IA** — demonstra o alinhamento rigoroso entre PLN, RAG e MDE.
+
+---
+
 ## 🎯 Próximos Passos Recomendados
 
 ### Para Defesa (Agora - Dezembro 2025)
@@ -250,6 +266,9 @@ docs/
 │   └── Gera argumentação para Capítulo 3
 ├── 20-quick-reference.md
 │   └── Consulta rápida
+├── 22-agente-revisor-anti-alucinacao.md
+│   ├── 🔴 CRÍTICO para Auditoria e Anti-Alucinação (Orientação)
+│   └── Gera modelo de revisão pedagógica e MDE
 └── ...outros documentos originais...
 ```
 

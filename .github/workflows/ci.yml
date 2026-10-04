@@ -51,21 +51,14 @@ jobs:
           python -m pip install build
           python -m pip wheel . -w dist
       - name: Publish wheel to TestPyPI (optional)
-<<<<<<< HEAD
         if: ${{ secrets.TEST_PYPI_API_TOKEN != '' || secrets.TEST_PYPI_USERNAME != '' }}
-=======
-        if: always()
->>>>>>> 8a2f8a494b50f195dc27c4b42d4088644ea9db3e
         env:
           TEST_PYPI_API_TOKEN: ${{ secrets.TEST_PYPI_API_TOKEN }}
           TEST_PYPI_USERNAME: ${{ secrets.TEST_PYPI_USERNAME }}
           TEST_PYPI_PASSWORD: ${{ secrets.TEST_PYPI_PASSWORD }}
         run: |
           python -m pip install --upgrade pip twine
-<<<<<<< HEAD
-=======
           # support API token (__token__) or username/password
->>>>>>> 8a2f8a494b50f195dc27c4b42d4088644ea9db3e
           if [ -n "$TEST_PYPI_API_TOKEN" ]; then
             python -m twine upload --repository-url https://test.pypi.org/legacy/ -u __token__ -p "$TEST_PYPI_API_TOKEN" dist/* || true
           elif [ -n "$TEST_PYPI_USERNAME" ]; then
@@ -91,8 +84,26 @@ jobs:
       - name: Run DLP/PII scan
         run: |
           # Exclude VCS logs and common virtualenv/output folders to avoid scanning .git history and artifacts
-          # Exclude VCS logs, model binaries and common virtualenv/output folders to avoid scanning .git history and artifacts
           python scripts/scan_for_pii.py --paths "$GITHUB_WORKSPACE" --exclude ".git" ".venv" "venv" "outputs" "models" "app/models" ".gguf" --fail-on-detection || (echo "PII detected" && exit 1)
+
+      - name: Initialize CodeQL
+        if: matrix.os == 'ubuntu-latest'
+        uses: github/codeql-action/init@v2
+        with:
+          languages: 'python'
+
+      - name: Perform CodeQL Analysis
+        if: matrix.os == 'ubuntu-latest'
+        uses: github/codeql-action/analyze@v2
+
+      - name: Run Trivy vulnerability scanner in repo mode
+        if: matrix.os == 'ubuntu-latest'
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          ignore-unfixed: true
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
 
       - name: Attempt to build llama-cpp-python (Ubuntu)
         if: matrix.os == 'ubuntu-latest'

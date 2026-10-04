@@ -2,9 +2,7 @@ pdfplumber
 pymupdf
 pytesseract
 pillow
-sentence-transformers
-transformers[torch]==4.*
-faiss-cpu
+chromadb
 fastapi
 uvicorn
 pydantic
@@ -18,5 +16,9 @@ detect-secrets
 bandit
 pip-audit
 pre-commit
-httpx
-llama-cpp-python
+httpx
+psycopg2-binary
+sqlalchemy
+celery
+transformers
+torch

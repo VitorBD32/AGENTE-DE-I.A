@@ -5,6 +5,7 @@
 *.whl
 __pycache__/
 .venv/
+.venv311/
 .venv_new/
 *.pyc
 *.pyo
@@ -25,6 +26,19 @@ outputs/
 tests/fixtures/
 *.gguf
 
-# Environment files
+# Environment files - NUNCA commitar .env com senhas reais!
 .env
 .env.*
+!.env.example
+
+# Added by DevSecOps Git Guardian
+.env.local
+.env.*.local
+*.key
+*.pem
+.ssh
+.credentials
+# Database files
+*.db
+*.sqlite3
+chroma_db/

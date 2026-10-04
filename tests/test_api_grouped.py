@@ -6,7 +6,7 @@ def test_ingest_grouped_smoke():
     client = TestClient(app)
     with open('tests/fixtures/sample.pdf', 'rb') as f:
         files = {'file': ('sample.pdf', f, 'application/pdf')}
-        resp = client.post('/ingest?structured=false&grouped=true', files=files)
+        resp = client.post('/ingest?structured=false&grouped=true', files=files, headers={'X-API-Key': 'dev-secret-key'})
         assert resp.status_code == 200
         data = resp.json()
         assert 'sections' in data
@@ -14,7 +14,7 @@ def test_ingest_grouped_smoke():
 
     with open('tests/fixtures/sample.pdf', 'rb') as f:
         files = {'file': ('sample.pdf', f, 'application/pdf')}
-        resp = client.post('/ingest?structured=true&grouped=true', files=files)
+        resp = client.post('/ingest?structured=true&grouped=true', files=files, headers={'X-API-Key': 'dev-secret-key'})
         assert resp.status_code == 200
         data = resp.json()
         assert 'sections' in data

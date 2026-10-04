@@ -1,31 +1,18 @@
 """
 Prompts estruturantes do Agente Educom-AI.
-Alinhados à Component Display Theory (CDT) de Merrill (1983) e RAG.
-Ref: TCC Capítulo 3 (Código 3.2 e Código 3.3).
+Alinhados à Component Display Theory (CDT) de Merrill (1983), Metamodelo EDUCOM.ML e RAG.
 """
 
-# Prompt formal de categorização instrucional baseado na CDT (Código 3.2 do TCC)
-INSTRUCTIONAL_CDT_PROMPT = """Para o conceito "{concept_name}", utilize EXCLUSIVAMENTE o contexto textual recuperado da base didatica.
-Classifique e gere elementos instrucionais de acordo com as seguintes categorias de Merrill (1983):
-- "concept": Definicoes e atributos essenciais.
-- "fact": Fatos, datas, terminologias.
-- "procedure": Algoritmos, etapas sequenciais.
-- "principle": Relacoes de causa-efeito.
+# ==========================================
+# Prompts Legados e Utilitários
+# ==========================================
+SUMMARIZE_PROMPT = "Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets: {section_text}"
+QUESTIONS_PROMPT = "Gere 7 questões: 4 múltipla escolha (4 alternativas, resposta correta) e 3 dissertativas. Indique resposta e justificativa. Texto: {section_text}"
+CARDS_PROMPT = "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: {concept_text}"
 
-Contexto didatico recuperado:
-{retrieved_context}
-
-Retorne APENAS um JSON no seguinte formato:
-{{
-  "category": "concept",
-  "title": "Titulo conciso do microcard",
-  "content": "Conteudo explicativo direto (maximo 60 palavras)",
-  "explanatory": "Detalhamento adicional explicativo",
-  "exploratory": "Pergunta reflexiva ou exemplo pratico"
-}}
-"""
-
-# Prompt estruturado para extração taxonômica e relações do Modelo Conceitual (Fase 1)
+# ==========================================
+# Prompts EDUCOM.ML - Fase 1: Modelo Conceitual (MC)
+# ==========================================
 CONCEPTUAL_EXTRACTION_PROMPT = """Analise o texto didatico e identifique a estrutura conceitual do dominio.
 Extraia:
 1. O nome do dominio tematico geral.
@@ -47,7 +34,78 @@ Retorne APENAS um JSON valido com a seguinte estrutura:
 }}
 """
 
-# Prompt de geração avaliativa ancorada com ground_quote (Código 3.3 do TCC)
+CONCEPTUAL_MODEL_PROMPT = """Você é um especialista em Modelagem Conceitual Educacional e no Metamodelo EDUCOM.ML.
+Analise o texto didático fornecido e extraia a taxonomia do domínio em alto nível, instanciando a raiz IKNOWLEDGEDOMAIN e seus módulos/conceitos.
+
+Tarefas obrigatórias:
+1. Extrair os metadados do domínio (nameDomain, autor se citado, descrição geral).
+2. Segmentar o conteúdo em módulos de ensino concisos (MODULE).
+3. Para cada módulo, extrair os conceitos atômicos mais relevantes (ICONCEPT).
+4. Mapear os relacionamentos semânticos e hierárquicos entre conceitos (IREFERENCE):
+   - "part_of": Composição (é parte de)
+   - "type_of": Classificação/Taxonomia (é um tipo de)
+   - Semântica de domínio: "implies" (implica em) ou "uses" (utiliza)
+
+Texto do documento:
+{context_text}
+
+Responda EXCLUSIVAMENTE em formato JSON estrito:
+{{
+  "domain": {{
+    "domain_id": "d_01",
+    "name_domain": "Título do Domínio do Conhecimento",
+    "author": "Autor ou Instituição",
+    "description": "Objetivo geral do curso ou disciplina"
+  }},
+  "modules": [
+    {{
+      "id": "mod_1",
+      "title": "Nome do Módulo de Ensino",
+      "summary": "Resumo do módulo",
+      "concepts": [
+        {{
+          "id": "c_1",
+          "name": "Nome do Conceito",
+          "description": "Breve definição do conceito",
+          "relationships": [
+            {{
+              "source_concept_id": "c_1",
+              "target_concept_id": "c_2",
+              "relation_type": "part_of",
+              "description": "Explicação da relação hierárquica"
+            }}
+          ]
+        }}
+      ]
+    }}
+  ],
+  "relationships": []
+}}
+"""
+
+# ==========================================
+# Prompts EDUCOM.ML - Fase 2: Modelo Instrucional (MI - CDT & Avaliação)
+# ==========================================
+INSTRUCTIONAL_CDT_PROMPT = """Para o conceito "{concept_name}", utilize EXCLUSIVAMENTE o contexto textual recuperado da base didatica.
+Classifique e gere elementos instrucionais de acordo com as seguintes categorias de Merrill (1983):
+- "concept": Definicoes e atributos essenciais.
+- "fact": Fatos, datas, terminologias.
+- "procedure": Algoritmos, etapas sequenciais.
+- "principle": Relacoes de causa-efeito.
+
+Contexto didatico recuperado:
+{retrieved_context}
+
+Retorne APENAS um JSON no seguinte formato:
+{{
+  "category": "concept",
+  "title": "Titulo conciso do microcard",
+  "content": "Conteudo explicativo direto (maximo 60 palavras)",
+  "explanatory": "Detalhamento adicional explicativo",
+  "exploratory": "Pergunta reflexiva ou exemplo pratico"
+}}
+"""
+
 GROUNDED_ASSESSMENT_PROMPT = """Gere itens de avaliacao estritamente fundamentados no contexto didatico fornecido.
 Para CADA questao, voce DEVE extrair uma citacao literal exata (maximo 180 caracteres) que comprove a resposta correta.
 
@@ -74,12 +132,35 @@ Retorne APENAS um JSON com o formato:
 }}
 """
 
-# Prompts legados para compatibilidade
-SUMMARIZE_PROMPT = "Resuma o texto em até 50 palavras, enfatizando conceitos essenciais em 3 bullets: {section_text}"
-QUESTIONS_PROMPT = "Gere 7 questões: 4 múltipla escolha (4 alternativas, resposta correta) e 3 dissertativas. Indique resposta e justificativa. Texto: {section_text}"
-CARDS_PROMPT = "Crie um card curto (máx. 30 palavras) com título e conteúdo explicando: {concept_text}"
+ASSESSMENT_GENERATOR_PROMPT = """Você é um gerador de testes educacionais para a camada de Avaliação do Metamodelo EDUCOM.ML.
+Com base EXCLUSIVAMENTE no contexto fornecido sobre "{concept_or_module}", gere entre 5 e 10 questões de avaliação (múltipla escolha e/ou discursivas).
 
-# Prompt do Tutor Acadêmico com persona e restrições anti-alucinação estritas para qualquer documento
+Requisitos obrigatórios:
+- Total de questões: entre 5 e 10 questões de alta qualidade didática.
+- Para questões de múltipla escolha: 4 alternativas claras (A, B, C, D), indicação da correta e justificativa fundamentada no texto.
+- VARIE a posição do gabarito: a alternativa correta NÃO deve ser sempre a letra A; distribua entre A, B, C e D.
+- Para questões dissertativas: pergunta clara, resposta esperada e justificativa fundamentada.
+
+Contexto recuperado:
+{retrieved_context}
+
+Responda EXCLUSIVAMENTE em formato JSON estrito:
+{{
+  "quizzes": [
+    {{
+      "question": "Texto claro da pergunta?",
+      "type": "multiple_choice",
+      "options": ["A) Opção 1", "B) Opção 2", "C) Opção 3", "D) Opção 4"],
+      "correct_answer": "A) Opção 1",
+      "justification": "Trecho ou explicação baseada no material didático que valida a resposta."
+    }}
+  ]
+}}
+"""
+
+# ==========================================
+# Prompt do Tutor Acadêmico RAG (Geração de Resposta Fundamentada)
+# ==========================================
 ACADEMIC_TUTOR_PROMPT = """Você é um tutor educacional inteligente e professor especializado no conteúdo do documento didático fornecido.
 Responda APENAS com base no contexto textual fornecido extraído do material anexado pelo usuário.
 

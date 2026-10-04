@@ -1,6 +1,9 @@
 from datetime import datetime
+# pyrefly: ignore [missing-import]
 from sqlalchemy import Column, String, DateTime, JSON, Enum, ForeignKey, Integer
+# pyrefly: ignore [missing-import]
 from sqlalchemy.ext.declarative import declarative_base
+# pyrefly: ignore [missing-import]
 from sqlalchemy.orm import relationship
 import enum
 import uuid
@@ -72,6 +75,7 @@ class Document(Base):
     # Relacionamentos
     job = relationship("Job", back_populates="documents")
     sections = relationship("Section", back_populates="document")
+    chat_sessions = relationship("ChatSession", back_populates="document")
 
     def __init__(self, **kwargs):
         if "metadata" in kwargs and "doc_metadata" not in kwargs:
@@ -140,5 +144,70 @@ class MobileCard(Base):
     section_id = Column(String, ForeignKey("sections.id"), nullable=False)
     title = Column(String)
     content = Column(String)
+    image_prompt = Column(String, nullable=True)
     
     section = relationship("Section", back_populates="cards")
+
+class ChatSession(Base):
+    """Modelo para sessão de chat vinculada a um documento."""
+    __tablename__ = "chat_sessions"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    document_id = Column(String, ForeignKey("documents.id"), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    document = relationship("Document", back_populates="chat_sessions")
+    messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
+
+class ChatMessage(Base):
+    """Modelo para mensagens de chat dentro de uma sessão."""
+    __tablename__ = "chat_messages"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    session_id = Column(String, ForeignKey("chat_sessions.id"), nullable=False)
+    role = Column(String, nullable=False)  # 'user' ou 'assistant'
+    content = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    session = relationship("ChatSession", back_populates="messages")
+
+class Feedback(Base):
+    """Modelo para armazenar o feedback do usuário sobre o processamento de IA (Módulo de Ajuste e Aprendizado)."""
+    __tablename__ = "feedbacks"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    section_id = Column(String, ForeignKey("sections.id"), nullable=False)
+    is_positive = Column(Integer)  # 1 para positivo, 0 para negativo
+    comment = Column(String, nullable=True)  # Comentário textual do usuário
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AgentLearning(Base):
+    """
+    Memória persistente de autoaperfeiçoamento do agente.
+    
+    Armazena lições aprendidas via:
+    - Reflexão automática pós-geração (heurísticas de qualidade)
+    - Feedback negativo do usuário (👎 + comentário)
+    - Regras salvas manualmente pelo usuário
+    """
+    __tablename__ = "agent_learnings"
+    
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    category = Column(String, nullable=False, default="general")
+    # Categorias possíveis: "quiz" | "concept" | "summary" | "card" | "general"
+    lesson = Column(String, nullable=False)  # Texto da lição aprendida
+    score = Column(Integer, default=5)       # Relevância 0-10 (aumenta com feedbacks correlatos)
+    source = Column(String, nullable=True)   # "feedback_negativo" | "reflexao_automatica" | "usuario"
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "category": self.category,
+            "lesson": self.lesson,
+            "score": self.score,
+            "source": self.source,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+

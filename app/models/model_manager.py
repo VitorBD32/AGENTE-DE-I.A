@@ -1,9 +1,16 @@
 import os
 import re
+import warnings
 from typing import Optional, Tuple, Any, Dict, List
 import requests
 import json
 from app.models.schema import Document, Section, Concept, MobileCard, Quiz
+
+# Silenciar avisos comuns e ruidosos do HuggingFace e Transformers no terminal
+warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
+warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
+os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+os.environ["TRANSFORMERS_VERBOSITY"] = "error"
 
 try:
     from llama_cpp import Llama

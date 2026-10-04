@@ -72,47 +72,44 @@ class ConceptNode:
 
 ### 2.2 Modelo Instrucional (MI)
 
-**Objetivo**: Definir **como** ensinar os conceitos (estratégia pedagógica).
+**Objetivo**: Definir **como** ensinar os conceitos (estratégia pedagógica baseada na Component Display Theory - CDT e Metamodelo EDUCOM.ML).
 
 **Em seu código**:
 ```python
-# app/pipelines/nlp_pipeline.py
-def generate_structured_questions(section_text: str) -> List[dict]:
-    """
-    Gera questões com dificuldade progressiva.
-    → Implementa o "Design Instrucional" da EDUCOM
-    
-    Estratégia:
-    1. Questões básicas (compreensão)
-    2. Questões intermediárias (aplicação)
-    3. Questões avançadas (análise/síntese)
-    """
-    concepts = extract_concepts(section_text)
-    
-    questions = [
-        # Cognitivo: Lembrar
-        {"type": "multiple_choice", "level": "recall"},
-        # Cognitivo: Entender
-        {"type": "multiple_choice", "level": "comprehension"},
-        # Cognitivo: Aplicar
-        {"type": "essay", "level": "application"},
-    ]
+# app/models/schema.py
+class CDTCategory(str, Enum):
+    CONCEPT = "concept"       # Definição e atributos
+    FACT = "fact"             # Dados concretos e terminologias
+    PROCEDURE = "procedure"   # Algoritmos e passos sequenciais
+    PRINCIPLE = "principle"   # Relações de causa-efeito e regras
+
+class InformationItem(BaseModel):
+    id: str
+    concept_id: str
+    category: CDTCategory
+    title: str
+    content: str
+    order: int
+
+class InstructionalCategory(str, Enum):
+    EXPLANATORY = "explanatory" # Exemplos práticos e dicas
+    EXPLORATORY = "exploratory" # Simulações e cenários aplicados
+    ASSESSMENT = "assessment"   # Avaliação e testes de aprendizagem
+
+class InstructionalElement(BaseModel):
+    id: str
+    concept_id: Optional[str]
+    category: InstructionalCategory
+    title: str
+    content: str
+    quizzes: List[Quiz]        # Banco com 5 a 10 questões
 ```
 
-**Alinhamento EDUCOM**:
-- ✅ Respeita a **Taxonomia de Bloom** (lembrar → entender → aplicar → analisar)
-- ✅ Define **sequência pedagógica** de aprendizado
-- ✅ Adequado para **mobile learning** (questões curtas)
-
-**Melhorias Futuras**:
-```python
-# Suportar diferentes estratégias instrucionais
-class InstructionalStrategy:
-    name: str  # "aprendizado por descoberta", "aprendizado direto"
-    sequence: List[str]  # ordem de apresentação
-    feedback_mechanism: str  # "imediato", "atrasado"
-    interactivity_level: str  # "passivo", "ativo", "colaborativo"
-```
+**Alinhamento EDUCOM & CDT**:
+- ✅ **Classificação CDT Estrita**: Itens de informação mapeados em 4 tipos (Fato, Princípio, Procedimento, Conceito).
+- ✅ **Elementos Complementares**: Geração de elementos Explanatórios e Exploratórios para reforço didático.
+- ✅ **Gerador de Testes (Avaliação)**: Banco de 5 a 10 questões geradas por módulo via RAG, com justificativas fundamentadas no material do docente.
+- ✅ Adequado para **mobile learning** e consumo direto pelo motor de transformação MDE.
 
 ---
 

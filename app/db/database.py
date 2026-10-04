@@ -5,10 +5,16 @@ from app.db.models import Base
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./educom_ai.db")
 
+# Força UTF-8 na conexão para evitar erros com mensagens em português do PostgreSQL
+connect_args = {}
+if DATABASE_URL.startswith("postgresql"):
+    connect_args = {"options": "-c client_encoding=utf8"}
+
 engine = create_engine(
     DATABASE_URL,
-    echo=os.getenv("SQLALCHEMY_ECHO", "false").lower() == "true",
-    pool_pre_ping=True,  # verifica conexão antes de usar
+    echo=False,  # Desativa o echo SQL para não poluir a saída
+    pool_pre_ping=True,
+    connect_args=connect_args,
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

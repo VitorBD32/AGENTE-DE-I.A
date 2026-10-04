@@ -5,25 +5,56 @@ from app.db.database import SessionLocal
 from app.db.models import Job, JobStatusEnum, Document
 from app.core.processor import process_pdf_to_document
 
+logger = logging.getLogger(__name__)
+
+# Tentar inicializar Google Gemini para workers Celery (se configurado)
 try:
-    # pyrefly: ignore [missing-import]
+    from app.api_key import init_gemini
+
+    try:
+        init_gemini()
+    except Exception:
+        logger.debug("init_gemini() falhou no worker, ignorando")
+except Exception:
+    # app.api_key pode não existir ou não estar configurado; seguir sem Gemini
+    logger.debug("api_key module não disponível no worker")
+
+try:
     from celery import Celery
+    _HAS_CELERY = True
+except ImportError:
+    Celery = None
+    _HAS_CELERY = False
+
+if _HAS_CELERY:
     celery_app = Celery(
         "educom_ai",
         broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
         backend=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
     )
-    task_decorator = celery_app.task(bind=True, autoretry_for=(Exception,), retry_kwargs={'max_retries': 3, 'countdown': 60})
-except ImportError:
+
+    @celery_app.task(bind=True, autoretry_for=(Exception,), retry_kwargs={'max_retries': 3, 'countdown': 60})
+    def process_pdf_task(self, job_id: str):
+        """Task assíncrona para processar PDF usando Celery com retry automático."""
+        _execute_pdf_task(job_id)
+else:
     celery_app = None
-    def task_decorator(fn):
-        return fn
 
-logger = logging.getLogger(__name__)
+    class _DummyTask:
+        @staticmethod
+        def delay(job_id: str):
+            logger.info(f"Celery não instalado. Executando tarefa {job_id} síncronamente.")
+            _execute_pdf_task(job_id)
 
-@task_decorator
-def process_pdf_task(self_or_job_id, job_id: str = None):
-    """Task assíncrona para processar PDF usando Celery com retry automático."""
+        def __call__(self, *args, **kwargs):
+            job_id = kwargs.get("job_id") or (args[0] if len(args) == 1 else args[1] if len(args) > 1 else None)
+            if job_id:
+                _execute_pdf_task(job_id)
+
+    process_pdf_task = _DummyTask()
+
+
+def _execute_pdf_task(job_id: str):
     db: Session = SessionLocal()
     try:
         # Buscar job no BD

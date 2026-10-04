@@ -1,12 +1,20 @@
 import json
 import os
+import sys
 import time
 import tempfile
+from dotenv import load_dotenv
+
+load_dotenv()
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 import streamlit as st
 
 from app.pipelines.educom_rag_pipeline import EducomRAGPipeline
 from app.core.processor import process_pdf_to_document
-
+from app.db.database import SessionLocal, init_db
+from app.db.crud import save_document_full_relational
+from app.pipelines.nlp_pipeline import format_section_title
 
 def get_pdf_page_count(path: str) -> int:
     """Retorna a contagem total de páginas de um arquivo PDF de forma rápida."""
@@ -30,6 +38,29 @@ st.set_page_config(
     page_icon="🎓",
     layout="wide"
 )
+
+# OWASP: Controle de Acesso ao Frontend
+expected_password = os.environ.get("STREAMLIT_PASSWORD")
+if expected_password:
+    if "authenticated" not in st.session_state:
+        st.session_state.authenticated = False
+    
+    if not st.session_state.authenticated:
+        st.title("🔒 Acesso Restrito")
+        pwd = st.text_input("Digite a senha de acesso (STREAMLIT_PASSWORD):", type="password")
+        if st.button("Entrar"):
+            if pwd == expected_password:
+                st.session_state.authenticated = True
+                st.rerun()
+            else:
+                st.error("Senha incorreta.")
+        st.stop()
+
+# Garante que as tabelas existam na startup do Streamlit
+try:
+    init_db()
+except Exception:
+    pass
 
 st.title("🎓 Agente Educom-AI")
 st.caption("Instanciação Automatizada de Conteúdos Didáticos Móveis segundo o Framework EDUCOM-ML")
@@ -316,7 +347,15 @@ if uploaded:
                         max_modules=max_modules_opt,
                     )
                     st.session_state["pim_data"] = legacy_doc.to_pim_dict()
+                    st.session_state["psm_json"] = legacy_doc.model_dump_json(indent=2)
                     st.session_state["doc_title"] = legacy_doc.title
+                    try:
+                        db = SessionLocal()
+                        save_document_full_relational(db, legacy_doc)
+                        db.close()
+                        st.toast("✅ Documento salvo no banco relacional (educom_ai_db)!")
+                    except Exception as e:
+                        st.warning(f"⚠️ Documento processado, mas erro ao salvar no banco: {e}")
 
         # Exibição dos resultados do PIM gerado
         if "pim_data" in st.session_state:
@@ -382,12 +421,22 @@ if uploaded:
                     st.divider()
 
             with tab_json:
-                st.subheader("Código JSON PIM (Modelo Independente de Plataforma)")
+                st.subheader("Código JSON PIM / PSM (Metamodelo EDUCOM-ML)")
                 json_str = json.dumps(pim, indent=2, ensure_ascii=False)
-                st.download_button(
-                    label="📥 Baixar JSON PIM (Metamodelo EDUCOM-ML)",
-                    data=json_str,
-                    file_name="educom_pim_model.json",
-                    mime="application/json",
-                )
+                col_d1, col_d2 = st.columns(2)
+                with col_d1:
+                    st.download_button(
+                        label="📥 Baixar JSON PIM (Metamodelo EDUCOM-ML)",
+                        data=json_str,
+                        file_name="educom_pim_model.json",
+                        mime="application/json",
+                    )
+                with col_d2:
+                    if st.session_state.get("psm_json"):
+                        st.download_button(
+                            label="📦 Exportar JSON EDUCOM.ML (PSM Mobile)",
+                            data=st.session_state["psm_json"],
+                            file_name=f"{st.session_state.get('doc_title', 'doc')}_educom_psm.json",
+                            mime="application/json",
+                        )
                 st.json(pim)

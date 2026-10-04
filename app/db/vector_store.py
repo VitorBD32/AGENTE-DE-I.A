@@ -139,10 +139,10 @@ class VectorStoreManager:
                     chunk_text = f"[{title}] {raw_body}" if title and not raw_body.startswith(f"[{title}]") else raw_body
                     chunk_id = f"{doc_id}_{section_id}_chunk_{len(chunks_data)}"
                     chunk_meta = {
-                        "doc_id": doc_id,
-                        "section_id": section_id,
-                        "section_title": title,
-                        "page_range": json.dumps(page_range) if page_range else None,
+                        "doc_id": str(doc_id),
+                        "section_id": str(section_id),
+                        "section_title": str(title) if title else "",
+                        "page_range": json.dumps(page_range) if page_range else "",
                     }
                     chunks_data.append({"id": chunk_id, "text": chunk_text, "metadata": chunk_meta})
                     texts.append(chunk_text)
@@ -171,10 +171,10 @@ class VectorStoreManager:
                 chunk_text = f"[{title}] {raw_body}" if title and not raw_body.startswith(f"[{title}]") else raw_body
                 chunk_id = f"{doc_id}_{section_id}_chunk_{len(chunks_data)}"
                 chunk_meta = {
-                    "doc_id": doc_id,
-                    "section_id": section_id,
-                    "section_title": title,
-                    "page_range": json.dumps(page_range) if page_range else None,
+                    "doc_id": str(doc_id),
+                    "section_id": str(section_id),
+                    "section_title": str(title) if title else "",
+                    "page_range": json.dumps(page_range) if page_range else "",
                 }
                 chunks_data.append({"id": chunk_id, "text": chunk_text, "metadata": chunk_meta})
                 texts.append(chunk_text)
