@@ -16,7 +16,8 @@ ENV/
 env.bak/
 venv.bak/
 .vscode/settings.json
-models/
+/models/
+!app/models/
 *.log
 .vs/
 .vscode/

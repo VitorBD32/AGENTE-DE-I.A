@@ -99,19 +99,24 @@ def process_pdf_to_document(
     fast: bool = False,
     grouped: bool = False,
     no_llm: bool = False,
-    enable_rag: bool = True,  # Novo parâmetro
+    enable_rag: bool = True,
+    page_range: Optional[tuple] = None,
+    max_modules: Optional[int] = None,
 ) -> Document:
     pipeline_start = time.perf_counter()
     if structured:
         extraction_start = time.perf_counter()
-        doc_blocks = ingest_pdf_structured(pdf_path, extract_images=False)
+        doc_blocks = ingest_pdf_structured(pdf_path, extract_images=False, page_range=page_range)
         record_time("extract_structured", time.perf_counter() - extraction_start)
         sections_data = segment_text_from_blocks(doc_blocks.get('pages', []))
     else:
         extraction_start = time.perf_counter()
-        text = extract_text_from_pdf(pdf_path, fast=fast)
+        text = extract_text_from_pdf(pdf_path, fast=fast, page_range=page_range)
         record_time("extract_plain", time.perf_counter() - extraction_start)
         sections_data = segment_text(text)
+
+    if max_modules and max_modules > 0:
+        sections_data = sections_data[:max_modules]
 
     sections: List[Section] = []
     for sec in sections_data:

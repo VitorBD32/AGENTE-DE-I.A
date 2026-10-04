@@ -1,22 +1,28 @@
-# app/tasks/tasks.py
-from celery import Celery
+import logging
+import os
 from sqlalchemy.orm import Session
 from app.db.database import SessionLocal
 from app.db.models import Job, JobStatusEnum, Document
 from app.core.processor import process_pdf_to_document
-import logging
-import os
+
+try:
+    # pyrefly: ignore [missing-import]
+    from celery import Celery
+    celery_app = Celery(
+        "educom_ai",
+        broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
+        backend=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
+    )
+    task_decorator = celery_app.task(bind=True, autoretry_for=(Exception,), retry_kwargs={'max_retries': 3, 'countdown': 60})
+except ImportError:
+    celery_app = None
+    def task_decorator(fn):
+        return fn
 
 logger = logging.getLogger(__name__)
 
-celery_app = Celery(
-    "educom_ai",
-    broker="redis://localhost:6379/0",
-    backend="redis://localhost:6379/1"
-)
-
-@celery_app.task(bind=True, autoretry_for=(Exception,), retry_kwargs={'max_retries': 3, 'countdown': 60})
-def process_pdf_task(self, job_id: str):
+@task_decorator
+def process_pdf_task(self_or_job_id, job_id: str = None):
     """Task assíncrona para processar PDF usando Celery com retry automático."""
     db: Session = SessionLocal()
     try:

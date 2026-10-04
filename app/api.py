@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 import tempfile
 import os
 import json
+from typing import Optional
 from app.pipelines.pdf_ingest import extract_text_from_pdf
 from app.pipelines.nlp_pipeline import process_section_batch
 from app.models.schema import Question
@@ -17,7 +18,10 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 from app.db.database import get_db, init_db
 from app.db.models import Job, JobStatusEnum, Document
-from app.tasks.tasks import process_pdf_task  # Import Celery task
+try:
+    from app.tasks.tasks import process_pdf_task
+except Exception:
+    process_pdf_task = None
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +110,29 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, gro
 
         return JSONResponse(content=doc.model_dump(mode="json"))
 
+@app.post("/ingest/pim")
+@app.post("/educom/pim")
+async def ingest_pdf_pim(file: UploadFile = File(...), domain_name: Optional[str] = None):
+    """Endpoint principal EDUCOM-AI: Gera o arquivo JSON unificado em nível de PIM (Capítulo 3 do TCC)."""
+    from app.pipelines.educom_rag_pipeline import EducomRAGPipeline
+    safe_name = _validate_pdf_filename(file.filename)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = os.path.join(tmpdir, safe_name)
+        await _save_upload_file(file, tmp_path)
+
+        try:
+            pipeline = EducomRAGPipeline()
+            pim_doc = pipeline.run(
+                pdf_path=tmp_path,
+                domain_name=domain_name,
+                structured_layout=True,
+            )
+            return JSONResponse(content=pim_doc.model_dump(mode="json"))
+        except Exception as e:
+            logger.exception("Erro ao processar /ingest/pim")
+            return JSONResponse(status_code=500, content={"error": "pim_processing_failed", "detail": str(e)})
+
 @app.post("/ingest/extract")
 async def extract_only(file: UploadFile = File(...), fast: bool = False, use_cache: bool = False):
     """Endpoint para extrair texto do PDF rapidamente e retornar o caminho do cache e tempo de execução.
@@ -123,7 +150,14 @@ async def extract_only(file: UploadFile = File(...), fast: bool = False, use_cac
         cache_path = extract_text_from_pdf(tmp_path, use_cache=use_cache, fast=fast, return_cache_path=True)
         duration = time.time() - start
 
-        return JSONResponse(content={"cache": cache_path, "elapsed_seconds": duration})
+        return JSONResponse(content={
+            "status": "extracted",
+            "cache": cache_path,
+            "cache_path": cache_path,
+            "duration_seconds": duration,
+            "elapsed_seconds": duration,
+            "fast": fast,
+        })
 
 
 # Helper functions for custom prompt

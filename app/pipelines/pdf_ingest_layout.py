@@ -1,5 +1,5 @@
 import os
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 import pdfplumber
 from PIL import Image
 import pytesseract
@@ -75,7 +75,12 @@ def simple_block_type(text: str, font_size: Optional[float]) -> str:
     return "paragraph"
 
 
-def ingest_pdf_structured(pdf_path: str, extract_images: bool = False, images_out: str = "outputs/images") -> Dict:
+def ingest_pdf_structured(
+    pdf_path: str,
+    extract_images: bool = False,
+    images_out: str = "outputs/images",
+    page_range: Optional[Tuple[int, int]] = None
+) -> Dict:
     """Return structured representation of the PDF with pages -> blocks.
 
     Output schema:
@@ -93,8 +98,69 @@ def ingest_pdf_structured(pdf_path: str, extract_images: bool = False, images_ou
     doc = {"document_id": os.path.basename(pdf_path), "pages": []}
     pages_lines = []
 
+    # 1. Extração ultra-rápida via PyMuPDF (fitz) - 50x a 100x mais veloz para livros e documentos longos
+    try:
+        import fitz
+        with fitz.open(pdf_path) as d_fitz:
+            total_p = len(d_fitz)
+            if page_range and isinstance(page_range, (list, tuple)) and len(page_range) >= 2:
+                start_p = max(1, int(page_range[0]))
+                end_p = min(total_p, int(page_range[1]))
+                selected_pages = [(p_num, d_fitz[p_num - 1]) for p_num in range(start_p, end_p + 1)]
+            else:
+                selected_pages = [(p_num, d_fitz[p_num - 1]) for p_num in range(1, total_p + 1)]
+
+            for i, page in selected_pages:
+                page_data = {"page_number": i, "blocks": [], "images": []}
+                raw_blocks = page.get_text("blocks")
+                for b in raw_blocks:
+                    if len(b) >= 5 and b[6] == 0:  # text block
+                        b_text = b[4].strip()
+                        if b_text:
+                            lines_cnt = max(1, len(b_text.split('\n')))
+                            height = b[3] - b[1]
+                            est_fontsize = round(height / lines_cnt * 0.8)
+                            btype = simple_block_type(b_text, est_fontsize)
+                            page_data["blocks"].append({
+                                "text": b_text,
+                                "bbox": (b[0], b[1], b[2], b[3]),
+                                "fontname": None,
+                                "fontsize": est_fontsize,
+                                "type": btype,
+                            })
+                doc["pages"].append(page_data)
+
+            # Detecta cabeçalhos e rodapés
+            pages_blocks = [[b for b in p['blocks']] for p in doc['pages']]
+            headers, footers = detect_header_footer_from_blocks(pages_blocks)
+            doc["detected_headers"] = list(headers)
+            doc["detected_footers"] = list(footers)
+
+            for p in doc["pages"]:
+                if p["blocks"]:
+                    top_idx = min(range(len(p['blocks'])), key=lambda idx: (p['blocks'][idx].get('bbox') and p['blocks'][idx]['bbox'][1]) or float('inf'))
+                    bot_idx = max(range(len(p['blocks'])), key=lambda idx: (p['blocks'][idx].get('bbox') and p['blocks'][idx]['bbox'][1]) or float('-inf'))
+                    if p['blocks'][top_idx]['text'].strip() in headers:
+                        p['blocks'][top_idx]['type'] = 'header'
+                    if p['blocks'][bot_idx]['text'].strip() in footers:
+                        p['blocks'][bot_idx]['type'] = 'footer'
+
+            if any(len(p["blocks"]) > 0 for p in doc["pages"]):
+                return doc
+    except Exception:
+        # Fallback para pdfplumber caso fitz não consiga processar
+        pass
+
     with pdfplumber.open(pdf_path) as pdf:
-        for i, page in enumerate(pdf.pages, start=1):
+        total_p = len(pdf.pages)
+        if page_range and isinstance(page_range, (list, tuple)) and len(page_range) >= 2:
+            start_p = max(1, int(page_range[0]))
+            end_p = min(total_p, int(page_range[1]))
+            selected_pages = [(p_num, pdf.pages[p_num - 1]) for p_num in range(start_p, end_p + 1)]
+        else:
+            selected_pages = list(enumerate(pdf.pages, start=1))
+
+        for i, page in selected_pages:
             page_data = {"page_number": i, "blocks": [], "images": []}
 
             # collect simple lines

@@ -61,8 +61,8 @@ class Document(Base):
     source_file = Column(String, nullable=True)
     processing_date = Column(DateTime, default=datetime.utcnow)
     
-    # Metadados estruturados
-    metadata = Column(JSON, nullable=True)  # {structured, fast, grouped, no_llm, token_usage}
+    # Metadados estruturados (mapeado como doc_metadata para evitar conflito com Base.metadata no SQLAlchemy 2.0)
+    doc_metadata = Column("metadata", JSON, nullable=True)  # {structured, fast, grouped, no_llm, token_usage}
     
     # Resultado em JSON (serializado)
     content_json = Column(JSON, nullable=True)
@@ -72,6 +72,24 @@ class Document(Base):
     # Relacionamentos
     job = relationship("Job", back_populates="documents")
     sections = relationship("Section", back_populates="document")
+
+    def __init__(self, **kwargs):
+        if "metadata" in kwargs and "doc_metadata" not in kwargs:
+            kwargs["doc_metadata"] = kwargs.pop("metadata")
+        super().__init__(**kwargs)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "job_id": self.job_id,
+            "document_id": self.document_id,
+            "title": self.title,
+            "source_file": self.source_file,
+            "processing_date": self.processing_date.isoformat() if self.processing_date else None,
+            "metadata": self.doc_metadata,
+            "content_json": self.content_json,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
 
 class Section(Base):
     """Modelo para seções de documentos."""

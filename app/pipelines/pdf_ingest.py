@@ -1,5 +1,6 @@
 import logging
 import time
+from typing import List, Optional, Tuple
 try:
     import pytesseract
     _HAS_PYTESSERACT = True
@@ -114,13 +115,14 @@ def _worker_extract_page(args):
         return ""
 
 
-def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, return_cache_path=False):
+def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, return_cache_path=False, page_range=None):
     """Extract text from PDF with improved performance:
 
     - Uses PyMuPDF (`pymupdf`) when available.
     - Parallelizes per-page extraction using `ProcessPoolExecutor`.
     - Runs OCR only on pages that return empty text (unless `fast=True`).
     - Writes an incremental cache file under `outputs/text_cache` to avoid high memory peak.
+    - Supports `page_range=(start_p, end_p)` (1-indexed inclusive) to extract subsets.
 
     Args:
         pdf_path: path to PDF
@@ -128,6 +130,7 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
         workers: number of parallel workers
         fast: if True skip OCR and image extraction
         return_cache_path: if True return path to cache file instead of reading it all
+        page_range: optional tuple (start_page, end_page)
 
     Returns the full text string (for backward compatibility) or cache path when `return_cache_path=True`.
     """
@@ -139,7 +142,8 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
             if not chunk:
                 break
             h.update(chunk)
-    cache_file = os.path.join(TEXT_CACHE_DIR, h.hexdigest() + ".txt")
+    cache_suffix = f"_p{page_range[0]}_{page_range[1]}" if (page_range and len(page_range) >= 2) else ""
+    cache_file = os.path.join(TEXT_CACHE_DIR, f"{h.hexdigest()}{cache_suffix}.txt")
     if use_cache and os.path.exists(cache_file):
         return open(cache_file, "r", encoding="utf-8").read()
 
@@ -218,7 +222,13 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
         return "\n".join(texts)
 
     # process pages in parallel, writing incrementally to cache_file
-    page_indices = list(range(page_count))
+    if page_range and isinstance(page_range, (list, tuple)) and len(page_range) >= 2:
+        start_idx = max(0, int(page_range[0]) - 1)
+        end_idx = min(page_count, int(page_range[1]))
+        page_indices = list(range(start_idx, end_idx))
+    else:
+        page_indices = list(range(page_count))
+
     with ProcessPoolExecutor(max_workers=workers) as ex:
         # map preserves order; pass (pdf_path, index, fast, dpi)
         args_iter = ((pdf_path, i, fast, PDF_DPI) for i in page_indices)
@@ -239,6 +249,64 @@ def extract_text_from_pdf(pdf_path, use_cache=True, workers=None, fast=False, re
 
     # return content
     return open(cache_file, "r", encoding="utf-8").read()
+
+
+def split_text_with_overlap(
+    text: str,
+    chunk_size_words: int = 180,
+    overlap_words: int = 40,
+    section_title: Optional[str] = None
+) -> List[str]:
+    """
+    Divide o texto em chunks com sobreposição (overlap) preservando fronteiras de sentenças.
+    
+    Projetado para documentos didáticos e livros densos, garantindo que títulos de seções,
+    definições conceituais e fórmulas permaneçam integradas ao corpo da explicação sem cortes isolados.
+    """
+    if not text or not text.strip():
+        return []
+
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if s.strip()]
+    if not sentences:
+        sentences = [text.strip()]
+
+    chunks = []
+    current_chunk = []
+    current_count = 0
+
+    for sent in sentences:
+        sent_w = len(sent.split())
+
+        if current_count + sent_w > chunk_size_words and current_chunk:
+            body = " ".join(current_chunk)
+            if section_title and not body.startswith(f"[{section_title}]"):
+                body = f"[{section_title}] {body}"
+            chunks.append(body)
+
+            # Janela de sobreposição (overlap)
+            overlap_sents = []
+            overlap_count = 0
+            for prev in reversed(current_chunk):
+                pw = len(prev.split())
+                if overlap_count + pw <= overlap_words:
+                    overlap_sents.insert(0, prev)
+                    overlap_count += pw
+                else:
+                    break
+
+            current_chunk = overlap_sents
+            current_count = overlap_count
+
+        current_chunk.append(sent)
+        current_count += sent_w
+
+    if current_chunk:
+        body = " ".join(current_chunk)
+        if section_title and not body.startswith(f"[{section_title}]"):
+            body = f"[{section_title}] {body}"
+        chunks.append(body)
+
+    return chunks
 
 
 if __name__ == "__main__":
