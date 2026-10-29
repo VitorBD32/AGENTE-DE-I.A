@@ -294,6 +294,11 @@ class EducomMetadata(BaseModel):
     rag_chunks_created: int = 0
     source_file: Optional[str] = None
     processing_date: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    audit_stats: Dict[str, Any] = Field(default_factory=lambda: {
+        "exact_quote_matches": 0,
+        "fallback_quote_anchors": 0,
+        "verification_rate": 1.0,
+    })
 
 
 class EducomPIMDocument(BaseModel):
