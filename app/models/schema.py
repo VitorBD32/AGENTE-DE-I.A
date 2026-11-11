@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional, Union
 from enum import Enum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # =====================================================================
@@ -30,20 +30,34 @@ class ConceptRelationship(BaseModel):
     source_concept_id: Optional[str] = None
     target_concept_id: Optional[str] = None
     type: Optional[str] = None
-    relation_type: Optional[RelationshipType] = RelationshipType.ASSOCIATED_WITH
+    relation_type: Optional[RelationshipType] = None
     description: Optional[str] = None
 
-    def __init__(self, **data):
-        super().__init__(**data)
+    @model_validator(mode="after")
+    def _sync_fields(self) -> "ConceptRelationship":
         if self.source and not self.source_concept_id:
             self.source_concept_id = self.source
+        elif self.source_concept_id and not self.source:
+            self.source = self.source_concept_id
+
         if self.target and not self.target_concept_id:
             self.target_concept_id = self.target
-        if self.type and not self.relation_type:
-            try:
-                self.relation_type = RelationshipType(self.type.replace("-", "_"))
-            except Exception:
-                pass
+        elif self.target_concept_id and not self.target:
+            self.target = self.target_concept_id
+
+        if self.relation_type is None:
+            if self.type:
+                normalized = self.type.strip().lower().replace("-", "_")
+                try:
+                    self.relation_type = RelationshipType(normalized)
+                except ValueError:
+                    self.relation_type = RelationshipType.ASSOCIATED_WITH
+            else:
+                self.relation_type = RelationshipType.ASSOCIATED_WITH
+        elif self.type is None:
+            self.type = self.relation_type.value.replace("_", "-")
+
+        return self
 
 
 class Concept(BaseModel):
@@ -130,6 +144,8 @@ class ConceptItem(BaseModel):
     id: str
     name: str
     description: Optional[str] = None
+    ground_quote: Optional[str] = None
+    source_chunk_ids: List[str] = Field(default_factory=list)
 
 
 class Module(BaseModel):
@@ -141,7 +157,7 @@ class Module(BaseModel):
     title: str
     summary: Optional[str] = ""
     page_range: Optional[List[int]] = None
-    concepts: List[Any] = Field(default_factory=list)
+    concepts: List[Union[ConceptItem, Concept, str]] = Field(default_factory=list)
     information_items: List[InformationItem] = Field(default_factory=list)
     instructional_elements: List[InstructionalElement] = Field(default_factory=list)
 
@@ -177,11 +193,13 @@ class CDTCard(BaseModel):
     content: str
     explanatory: Optional[str] = None
     exploratory: Optional[str] = None
+    ground_quote: Optional[str] = None
+    source_chunk_ids: List[str] = Field(default_factory=list)
 
 
 class EducomQuiz(BaseModel):
     """
-    Item avaliativo ancorado textualmente com mitigação de alucinação (Código 3.3 e 3.4).
+    Item avaliativo ancorado textualmente com mitigação de alucinação (Seção 4.4.2 do TCC).
     """
     id: Optional[str] = None
     module_id: Optional[str] = None
@@ -191,6 +209,7 @@ class EducomQuiz(BaseModel):
     correct_answer: str
     justification: str
     ground_quote: Optional[str] = None
+    source_chunk_ids: List[str] = Field(default_factory=list)
 
 
 class ConceptualModel(BaseModel):
@@ -198,9 +217,9 @@ class ConceptualModel(BaseModel):
     Modelo Conceitual (MC) da EDUCOM.ML.
     Encapsula o domínio e o grafo unificado de relacionamentos e módulos.
     """
-    domain: Optional[Any] = None
+    domain: Optional[Union[Domain, KnowledgeDomain]] = None
     modules: List[Module] = Field(default_factory=list)
-    relationships: List[Any] = Field(default_factory=list)
+    relationships: List[ConceptRelationship] = Field(default_factory=list)
 
 
 class InstructionalModel(BaseModel):
@@ -210,7 +229,7 @@ class InstructionalModel(BaseModel):
     """
     domain_id: Optional[str] = "d_01"
     modules: List[Module] = Field(default_factory=list)
-    quizzes: List[Any] = Field(default_factory=list)
+    quizzes: List[Union[EducomQuiz, Quiz]] = Field(default_factory=list)
     cdt_cards: List[CDTCard] = Field(default_factory=list)
 
 
@@ -290,21 +309,27 @@ class ChatSessionResponse(BaseModel):
 class EducomMetadata(BaseModel):
     """Metadados de rastreabilidade, tokens e cobertura vetorial RAG."""
     structured: bool = True
+    llm_backend: str = "unknown"
+    embedding_model: str = "all-MiniLM-L6-v2"
     token_usage: Dict[str, Any] = Field(default_factory=lambda: {"total_tokens": 0, "llm_calls": 0})
     rag_chunks_created: int = 0
     source_file: Optional[str] = None
-    processing_date: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    processing_date: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     audit_stats: Dict[str, Any] = Field(default_factory=lambda: {
+        "total_quizzes_generated": 0,
+        "llm_quizzes_evaluated": 0,
         "exact_quote_matches": 0,
-        "fallback_quote_anchors": 0,
-        "verification_rate": 1.0,
+        "rejected_ungrounded_quizzes": 0,
+        "extractive_fallback_quizzes": 0,
+        "quote_exact_match_rate": 0.0,
+        "structural_pydantic_valid": True,
     })
 
 
 class EducomPIMDocument(BaseModel):
     """
     Artefato PIM (Platform Independent Model) consolidado em JSON unificado
-    conforme definido no Capítulo 3 do TCC.
+    conforme definido no Capítulo 4 do TCC.
     """
     metadata: EducomMetadata = Field(default_factory=EducomMetadata)
     conceptual_model: ConceptualModel = Field(default_factory=ConceptualModel)

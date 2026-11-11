@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import warnings
@@ -5,6 +6,8 @@ from typing import Optional, Tuple, Any, Dict, List
 import requests
 import json
 from app.models.schema import Document, Section, Concept, MobileCard, Quiz
+
+logger = logging.getLogger(__name__)
 
 # Silenciar avisos comuns e ruidosos do HuggingFace e Transformers no terminal
 warnings.filterwarnings("ignore", category=UserWarning, module="transformers")
@@ -27,14 +30,28 @@ def _estimate_tokens(text: str) -> int:
 class ModelManager:
     """Wrapper para geração de texto com suporte a Ollama, llama.cpp, Google Gemini e Fallback."""
 
-    def __init__(self, gguf_path: Optional[str] = None, hf_model: str = 'distilgpt2'):
+    def __init__(
+        self,
+        gguf_path: Optional[str] = None,
+        hf_model: str = 'distilgpt2',
+        strict_llm: Optional[bool] = None,
+    ):
         self.gguf_path = gguf_path or os.environ.get('GGUF_PATH')
         self.hf_model = hf_model
+        self.strict_llm = (
+            strict_llm
+            if strict_llm is not None
+            else os.environ.get('EDUCOM_STRICT_LLM', 'false').lower() == 'true'
+        )
         self.use_ollama = os.environ.get('USE_OLLAMA', 'false').lower() == 'true'
         self.ollama_model = os.environ.get('OLLAMA_MODEL', 'llama3.2:3b')
         self.ollama_url = os.environ.get('OLLAMA_URL', 'http://localhost:11434/api/generate')
         self.ollama_timeout = int(os.environ.get('OLLAMA_TIMEOUT', '600'))
-        self.gemini_api_key = os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY')
+        self.gemini_api_key = (
+            os.environ.get('GEMINI_API_KEY')
+            or os.environ.get('GOOGLE_GEMINI_API_KEY')
+            or os.environ.get('GOOGLE_API_KEY')
+        )
         self.gemini_model = os.environ.get('GEMINI_MODEL', 'gemini-1.5-flash')
         self._backend = None
         self._active_backend = "none"
@@ -46,7 +63,8 @@ class ModelManager:
                 self.llm = Llama(model_path=self.gguf_path)
                 self._backend = 'llama_cpp'
                 self._active_backend = 'llama_cpp'
-            except Exception:
+            except Exception as exc:
+                logger.warning("Falha ao carregar modelo GGUF '%s': %s", self.gguf_path, exc)
                 self.llm = None
 
     def is_ollama_online(self) -> bool:
@@ -64,14 +82,19 @@ class ModelManager:
         except Exception:
             pass
 
-    def generate(self, prompt: str, max_tokens: int = 128) -> str:
+    def generate(self, prompt: str, max_tokens: int = 128, strict_llm: Optional[bool] = None) -> str:
         """Geração de texto e registro automático do uso de tokens."""
-        text, _, _ = self._generate_internal(prompt, max_tokens)
+        text, _, _ = self._generate_internal(prompt, max_tokens, strict_llm=strict_llm)
         return text
 
-    def generate_with_usage(self, prompt: str, max_tokens: int = 128) -> dict:
+    def generate_with_usage(
+        self,
+        prompt: str,
+        max_tokens: int = 128,
+        strict_llm: Optional[bool] = None,
+    ) -> dict:
         """Retorna {text, tokens_in, tokens_out, total_tokens, backend}."""
-        text, tokens_in, tokens_out = self._generate_internal(prompt, max_tokens)
+        text, tokens_in, tokens_out = self._generate_internal(prompt, max_tokens, strict_llm=strict_llm)
         return {
             "text": text,
             "tokens_in": tokens_in,
@@ -80,11 +103,22 @@ class ModelManager:
             "backend": self._active_backend,
         }
 
-    def _generate_internal(self, prompt: str, max_tokens: int) -> Tuple[str, int, int]:
+    def _generate_internal(
+        self,
+        prompt: str,
+        max_tokens: int,
+        strict_llm: Optional[bool] = None,
+    ) -> Tuple[str, int, int]:
         tokens_in = _estimate_tokens(prompt)
+        enforce_strict = self.strict_llm if strict_llm is None else strict_llm
 
         # 1. Google Gemini API (se configurado com API Key)
-        active_gemini_key = self.gemini_api_key or os.environ.get('GEMINI_API_KEY') or os.environ.get('GOOGLE_API_KEY')
+        active_gemini_key = (
+            self.gemini_api_key
+            or os.environ.get('GEMINI_API_KEY')
+            or os.environ.get('GOOGLE_GEMINI_API_KEY')
+            or os.environ.get('GOOGLE_API_KEY')
+        )
         if active_gemini_key:
             try:
                 import google.generativeai as genai
@@ -97,8 +131,8 @@ class ModelManager:
                     self._active_backend = f"gemini/{self.gemini_model}"
                     self._record(self._active_backend, tokens_in, t_out)
                     return text, tokens_in, t_out
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Falha na chamada Google Gemini (%s): %s", self.gemini_model, exc)
 
         # 2. Ollama
         if self.use_ollama:
@@ -121,8 +155,9 @@ class ModelManager:
                     self._active_backend = f"ollama/{self.ollama_model}"
                     self._record(self._active_backend, t_in, t_out)
                     return text, t_in, t_out
-            except Exception:
-                pass
+                logger.warning("Ollama retornou HTTP %s para modelo '%s'.", resp.status_code, self.ollama_model)
+            except Exception as exc:
+                logger.warning("Falha na chamada Ollama (%s): %s", self.ollama_url, exc)
 
         # 3. llama_cpp
         if self._backend == 'llama_cpp' and self.llm:
@@ -143,10 +178,16 @@ class ModelManager:
                 self._active_backend = 'llama_cpp'
                 self._record('llama_cpp', t_in, t_out)
                 return text, t_in, t_out
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Falha na inferência local llama_cpp: %s", exc)
+
+        if enforce_strict:
+            raise RuntimeError(
+                "Nenhum provedor LLM ativo respondeu (Gemini/Ollama/llama_cpp) e strict_llm=True está habilitado."
+            )
 
         # 4. Sintetizador Didático e Fallback Heurístico Estruturado
+        logger.warning("Nenhum provedor LLM ativo respondeu; utilizando sintetizador_extrativo_offline.")
         self._active_backend = 'sintetizador_extrativo_offline'
         fallback_text = self._heuristic_fallback(prompt)
         t_out = _estimate_tokens(fallback_text)
@@ -154,7 +195,7 @@ class ModelManager:
         return fallback_text, tokens_in, t_out
 
     def _heuristic_fallback(self, prompt: str) -> str:
-        """Gera resposta estruturada caso nenhum modelo esteja ativo localmente."""
+        """Gera resposta estruturada extrativa caso nenhum modelo LLM esteja ativo."""
         lower_prompt = prompt.lower()
 
         # Resumo pedagógico
@@ -167,28 +208,26 @@ class ModelManager:
 
         # Cartões conceituais CDT Merrill
         if "category" in lower_prompt and "concept" in lower_prompt and "merrill" in lower_prompt:
+            c_match = re.search(r'Para o conceito\s+"([^"]+)"', prompt)
+            concept_name = c_match.group(1).strip() if c_match else "Conceito Didático"
+            ctx_match = re.search(r'Contexto did[áa]tico recuperado:\s*([\s\S]*?)(?:\n\nRetorne APENAS|$)', prompt)
+            ctx_body = ctx_match.group(1).strip() if ctx_match else ""
+            sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', ctx_body) if len(s.strip()) > 15]
+            excerpt = sentences[0][:240] if sentences else f"Definição e atributos de {concept_name} no material didático."
             return json.dumps({
                 "category": "concept",
-                "title": "Definicao Conceitual",
-                "content": "Conceito fundamental extraido da base didatica para aprendizagem movel.",
-                "explanatory": "Fornece base teorica essencial.",
-                "exploratory": "Como este conceito se aplica ao contexto estudado?"
+                "title": f"Conceito: {concept_name}"[:100],
+                "content": excerpt,
+                "explanatory": sentences[1][:240] if len(sentences) > 1 else f"Contextualização de {concept_name} segundo o texto.",
+                "exploratory": f"Como o conceito {concept_name} se relaciona com os demais tópicos do módulo?"
             }, ensure_ascii=False)
 
-        # Quizzes ancorados com justificativa
-        if "ground_quote" in lower_prompt or "baseia-se diretamente no documento" in lower_prompt or "perguntas de avaliacao" in lower_prompt:
-            return json.dumps({
-                "questions": [
-                    {
-                        "question": "De acordo com o material didatico, qual alternativa esta correta?",
-                        "type": "multiple_choice",
-                        "options": ["A) Afirmacao correta extraida do texto", "B) Alternativa incorreta", "C) Afirmacao imprecisa", "D) Informacao nao mencionada"],
-                        "correct_answer": "A",
-                        "ground_quote": "Afirmacao correta extraida do texto",
-                        "justification": "Baseia-se diretamente no documento: \"Afirmacao correta extraida do texto\""
-                    }
-                ]
-            }, ensure_ascii=False)
+        # Quizzes ancorados com justificativa (formato alinhado a GROUNDED_ASSESSMENT_PROMPT)
+        if "ground_quote" in lower_prompt or "baseia-se diretamente no documento" in lower_prompt:
+            return json.dumps({"quizzes": []}, ensure_ascii=False)
+
+        if "perguntas de avaliacao" in lower_prompt:
+            return json.dumps({"quizzes": []}, ensure_ascii=False)
 
         # Cards curtos
         if "crie um card" in lower_prompt:
@@ -281,11 +320,10 @@ class ModelManager:
                     clean = re.sub(r'\[(?:Seção/Capítulo:\s*)?[^\]]+\]', '', block).strip()
                     output_lines.append(f"- {clean[:280]}...")
 
-            output_lines.append("\n### 💡 Análise e Aplicação Teórica\n")
+            output_lines.append("\n### 💡 Observação de Modo Extrativo\n")
             output_lines.append(
-                "O modelo computacional descrito avalia a relação entre o custo de inspeção/entrevista e o custo efetivo de decisão/contratação. "
-                "No escopo algorítmico, formaliza a estratégia de identificar o elemento máximo em uma sequência de entradas sob incerteza, "
-                "balanceando a probabilidade de acerto com o número mínimo de atualizações do candidato ótimo."
+                "Resposta gerada em modo extrativo offline exclusivamente a partir dos trechos recuperados do documento. "
+                "Para síntese generativa mais elaborada, configure um provedor LLM ativo (Google Gemini, Ollama ou llama.cpp)."
             )
 
             return "\n".join(output_lines)

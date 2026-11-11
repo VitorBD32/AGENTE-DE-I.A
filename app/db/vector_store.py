@@ -1,9 +1,12 @@
+import logging
 import os
 import re
 from typing import List, Dict, Any, Optional, Tuple
 from app.db.embeddings import embed_batch, embed_text
 import json
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 try:
     import chromadb
@@ -95,7 +98,8 @@ class VectorStoreManager:
                     name="educacao_docs",
                     metadata={"hnsw:space": "cosine"}
                 )
-            except Exception:
+            except Exception as exc:
+                logger.warning("Falha ao inicializar ChromaDB em '%s': %s. Usando store em memória.", persist_dir, exc)
                 self.use_chroma = False
 
     def add_document_chunks(
@@ -200,8 +204,8 @@ class VectorStoreManager:
                             documents=texts,
                             metadatas=metadatas
                         )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Falha ao persistir chunks no ChromaDB (usando store em memória): %s", exc)
 
             # Manter também na store em memória (ou como fallback)
             for idx, cid in enumerate(ids):
@@ -220,16 +224,18 @@ class VectorStoreManager:
         query: str,
         top_k: int = 5,
         doc_id_filter: Optional[str] = None,
-        distance_threshold: float = 0.3
+        min_similarity: float = 0.3,
+        distance_threshold: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Busca semântica híbrida no banco vetorizado combinando similaridade vetorial (cosseno)
-        com re-ranking léxico inteligente baseado no título das seções e palavras-chave raras da consulta.
+        Busca semântica híbrida no banco vetorizado combinando similaridade de cosseno
+        com re-ranking léxico baseado no título das seções e palavras-chave da consulta.
         """
+        threshold = min_similarity if distance_threshold is None else distance_threshold
         query_embedding = embed_text(query)
         high_val_keywords, all_keywords = _extract_query_keywords(query)
 
-        # 1. Busca via ChromaDB com Re-ranking
+        # 1. Busca via ChromaDB com Re-ranking (mesma escala cosseno [-1, 1] do fallback)
         if self.use_chroma:
             try:
                 where_filter = None
@@ -248,8 +254,9 @@ class VectorStoreManager:
                 candidates = []
                 if results and results.get("ids") and len(results["ids"]) > 0:
                     for i, cid in enumerate(results["ids"][0]):
-                        distance = results["distances"][0][i]
-                        raw_sim = 1 / (1 + distance)
+                        distance = float(results["distances"][0][i])
+                        # Em hnsw:space="cosine", distance = 1 - cosine_similarity
+                        raw_sim = max(-1.0, min(1.0, 1.0 - distance))
                         meta = results["metadatas"][0][i] if results.get("metadatas") else {}
                         text = results["documents"][0][i]
                         sec_title = meta.get("section_title", "")
@@ -263,7 +270,7 @@ class VectorStoreManager:
                         )
                         final_sim = min(0.995, raw_sim + boost)
 
-                        if raw_sim >= distance_threshold or final_sim >= (distance_threshold + 0.1):
+                        if raw_sim >= threshold or final_sim >= (threshold + 0.1):
                             candidates.append({
                                 "id": cid,
                                 "text": text,
@@ -274,8 +281,8 @@ class VectorStoreManager:
 
                     candidates.sort(key=lambda x: x["similarity"], reverse=True)
                     return candidates[:top_k]
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Erro na consulta ao ChromaDB; alternando para busca em memória: %s", exc)
 
         # 2. Fallback de busca em memória via similaridade de cosseno com re-ranking híbrido
         raw_candidates = self._in_memory_store
@@ -308,7 +315,7 @@ class VectorStoreManager:
                 )
                 final_sim = min(0.995, raw_sim + boost)
 
-                if raw_sim >= distance_threshold or final_sim >= (distance_threshold + 0.1):
+                if raw_sim >= threshold or final_sim >= (threshold + 0.1):
                     scored.append({
                         "id": item["id"],
                         "text": text,
@@ -324,16 +331,16 @@ class VectorStoreManager:
         if self.use_chroma:
             try:
                 self.collection.delete(where={"doc_id": {"$eq": doc_id}})
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Falha ao remover doc_id='%s' do ChromaDB: %s", doc_id, exc)
         self._in_memory_store = [c for c in self._in_memory_store if c.get("metadata", {}).get("doc_id") != doc_id]
 
 
-_vector_store = None
+_vector_stores: Dict[str, VectorStoreManager] = {}
 
 
 def get_vector_store(persist_dir: str = "./chroma_db") -> VectorStoreManager:
-    global _vector_store
-    if _vector_store is None:
-        _vector_store = VectorStoreManager(persist_dir=persist_dir)
-    return _vector_store
+    norm_dir = os.path.abspath(persist_dir)
+    if norm_dir not in _vector_stores:
+        _vector_stores[norm_dir] = VectorStoreManager(persist_dir=persist_dir)
+    return _vector_stores[norm_dir]

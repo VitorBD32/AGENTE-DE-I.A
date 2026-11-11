@@ -256,7 +256,7 @@ if uploaded:
                     query=user_question.strip(),
                     doc_id=active_doc_id,
                     top_k=top_k_select,
-                    distance_threshold=0.25
+                    min_similarity=0.25
                 )
                 duration = time.perf_counter() - t_start
 

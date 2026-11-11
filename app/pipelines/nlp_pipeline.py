@@ -615,30 +615,47 @@ def extract_concepts(section_text: str, top_k: int = 5, fast: bool = False) -> L
         top_indices = np.argsort(similarities)[-num_select:][::-1]
         representative_sentences = [sentences[i] for i in top_indices]
 
-        # Extract candidate terms from representative sentences
+        # Extract candidate phrases and key terms from representative sentences
+        stopwords = set([
+            "a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre",
+            "mais","como","que","uma","um","uns","umas","isso","esse","essa","este","esta","estes","estas",
+            "ser","ter","ir","ver","dar","saber","querer","lhe","te","me","se","nos","lhes","vos",
+            "texto","documento","capitulo","capítulo","secao","seção","exemplo","exemplos","forma","modo"
+        ])
+        rep_text = " ".join(representative_sentences)
+
+        # Priorizar termos técnicos compostos e sintagmas nominais presentes nas sentenças centrais
+        multi_caps = re.findall(r'\b[A-ZÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ][a-zA-Z0-9áàâãéèêíïóôõúüç\-\']+(?:\s+[A-ZÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ][a-zA-Z0-9áàâãéèêíïóôõúüç\-\']+)+\b', rep_text)
+        pt_phrases = re.findall(
+            r'\b([a-zA-ZáàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ]{4,}\s+(?:de\s+|da\s+|do\s+|dos\s+|das\s+)?[a-zA-ZáàâãéèêíïóôõúüçÁÀÂÃÉÈÊÍÏÓÔÕÚÜÇ]{4,})\b',
+            rep_text,
+        )
+        phrase_scores: Counter = Counter()
+        for raw_phrase in multi_caps + pt_phrases:
+            cleaned_p = clean_ocr_text(raw_phrase.strip())
+            p_words = [w.lower() for w in cleaned_p.split()]
+            if len(p_words) >= 2 and not any(w in stopwords for w in p_words):
+                phrase_scores[cleaned_p] += 1
+
         candidate_terms = []
         for sent in representative_sentences:
-            # Extract noun phrases and important words
             words = re.findall(r'\b\w+\b', sent.lower())
-            # Filter: remove stopwords, short words, numbers
-            stopwords = set(["a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre","mais","como","que","uma","isso","esse","essa","este","esta","estes","estas","ser","ter","ir","ver","dar","saber","querer","lhe","te","me","se","lhe","nos","lhes","vos"])
             filtered = [w for w in words if len(w) > 3 and w not in stopwords and not w.isdigit() and not re.match(r'^\d', w)]
             candidate_terms.extend(filtered)
 
-        # Count frequencies
         term_counts = Counter(candidate_terms)
-
-        # Score terms by frequency and semantic centrality
         scored_terms = []
         for term, count in term_counts.items():
-            # Simple semantic score: how often it appears in representative sentences
             semantic_score = count / len(representative_sentences)
-            final_score = count * semantic_score
-            scored_terms.append((term, final_score))
-
-        # Sort by score and return top_k
+            scored_terms.append((term, count * semantic_score))
         scored_terms.sort(key=lambda x: x[1], reverse=True)
-        concepts = [term for term, _ in scored_terms[:top_k]]
+
+        concepts = [p for p, _ in phrase_scores.most_common(top_k)]
+        for term, _ in scored_terms:
+            if len(concepts) >= top_k:
+                break
+            if not any(term.lower() in c.lower() for c in concepts):
+                concepts.append(term.capitalize())
 
         return concepts if concepts else extract_concepts_fast(section_text, top_k)
 
@@ -1042,7 +1059,7 @@ def generate_structured_questions_with_rag(
                     query=concept,
                     top_k=2,
                     doc_id_filter=doc_id,
-                    distance_threshold=0.2
+                    min_similarity=0.2
                 )
                 for match in matches:
                     if match["text"] != truncated_text:  # Evitar duplicar texto atual
@@ -1223,7 +1240,7 @@ def generate_chat_response_with_rag(user_message: str, doc_id: str, chat_history
                 query=user_message,
                 top_k=3,
                 doc_id_filter=doc_id,
-                distance_threshold=0.3
+                min_similarity=0.3
             )
             
             if matches:

@@ -38,7 +38,12 @@ API_KEY_NAME = "X-API-Key"
 api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=True)
 
 def verify_api_key(api_key: str = Security(api_key_header)):
-    expected_key = os.getenv("API_KEY", "dev-secret-key")
+    expected_key = os.getenv("API_KEY")
+    if not expected_key:
+        if os.getenv("APP_ENV", "development").lower() == "production":
+            raise HTTPException(status_code=500, detail="API_KEY não configurada no ambiente de produção")
+        logger.warning("API_KEY não definida no ambiente; utilizando chave padrão de desenvolvimento.")
+        expected_key = "dev-secret-key"
     if api_key != expected_key:
         raise HTTPException(status_code=403, detail="Acesso negado: Chave de API inválida")
     return api_key
@@ -126,17 +131,22 @@ async def ingest_pdf(file: UploadFile = File(...), structured: bool = False, gro
 
 @app.post("/ingest/pim")
 @app.post("/educom/pim")
-async def ingest_pdf_pim(file: UploadFile = File(...), domain_name: Optional[str] = None):
-    """Endpoint principal EDUCOM-AI: Gera o arquivo JSON unificado em nível de PIM (Capítulo 3 do TCC)."""
-    from app.pipelines.educom_rag_pipeline import EducomRAGPipeline
+async def ingest_pdf_pim(
+    file: UploadFile = File(...),
+    domain_name: Optional[str] = None,
+    api_key: str = Depends(verify_api_key),
+):
+    """Endpoint principal EDUCOM-AI: Gera o arquivo JSON unificado em nível de PIM (Capítulo 4 do TCC)."""
+    from app.pipelines.educom_rag_pipeline import EducomRAGPipeline, _compute_file_doc_id
     safe_name = _validate_pdf_filename(file.filename)
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = os.path.join(tmpdir, safe_name)
         await _save_upload_file(file, tmp_path)
+        temp_doc_id = _compute_file_doc_id(tmp_path)
+        pipeline = EducomRAGPipeline()
 
         try:
-            pipeline = EducomRAGPipeline()
             pim_doc = pipeline.run(
                 pdf_path=tmp_path,
                 domain_name=domain_name,
@@ -146,6 +156,11 @@ async def ingest_pdf_pim(file: UploadFile = File(...), domain_name: Optional[str
         except Exception as e:
             logger.exception("Erro ao processar /ingest/pim")
             return JSONResponse(status_code=500, content={"error": "pim_processing_failed", "detail": str(e)})
+        finally:
+            try:
+                pipeline.vector_store.delete_document(temp_doc_id)
+            except Exception as cleanup_exc:
+                logger.warning("Falha ao limpar chunks temporários de '%s': %s", temp_doc_id, cleanup_exc)
 
 @app.post("/ingest/extract")
 async def extract_only(file: UploadFile = File(...), fast: bool = False, use_cache: bool = False, api_key: str = Depends(verify_api_key)):
@@ -413,7 +428,7 @@ def semantic_search_questions(
             query=query,
             top_k=top_k,
             doc_id_filter=doc_id_filter,
-            distance_threshold=0.2
+            min_similarity=0.2
         )
 
         if not matches:

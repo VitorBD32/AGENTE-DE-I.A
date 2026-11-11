@@ -10,12 +10,22 @@ Validação das camadas descritas no TCC:
 import os
 from unittest.mock import MagicMock, patch
 import pytest
-from app.pipelines.educom_rag_pipeline import EducomRAGPipeline, convert_document_to_pim
+from pydantic import ValidationError
+from app.pipelines.educom_rag_pipeline import (
+    EducomRAGPipeline,
+    convert_document_to_pim,
+    _compute_file_doc_id,
+)
+from app.models.model_manager import ModelManager
+from app.db.vector_store import VectorStoreManager
 from app.models.schema import (
     EducomPIMDocument,
     Document,
     Section,
     Concept,
+    ConceptItem,
+    ConceptRelationship,
+    RelationshipType,
     MobileCard,
     Quiz,
     ConceptualModel,
@@ -25,6 +35,8 @@ from app.models.schema import (
 )
 from fastapi.testclient import TestClient
 from app.api import app
+
+AUTH_HEADERS = {"X-API-Key": os.getenv("API_KEY", "dev-secret-key")}
 
 
 @pytest.fixture
@@ -94,23 +106,14 @@ def test_phase1_conceptual_model(mock_pipeline):
 
 
 def test_phase2_instructional_model(mock_pipeline):
+    # Formato canônico retornado por INSTRUCTIONAL_CDT_PROMPT (Código 4.2 do TCC)
     sample_cdt_response = """
     {
-      "information_items": [
-        {
-          "category": "fact",
-          "title": "Definição de Variável",
-          "content": "Uma variável armazena dados em memória durante a execução.",
-          "order": 1
-        }
-      ],
-      "instructional_elements": [
-        {
-          "category": "explanatory",
-          "title": "Exemplo Prático",
-          "content": "Exemplo: x = 10 atribui 10 à variável x."
-        }
-      ]
+      "category": "fact",
+      "title": "Definição de Variável",
+      "content": "Uma variável armazena dados em memória durante a execução.",
+      "explanatory": "Exemplo: x = 10 atribui 10 à variável x.",
+      "exploratory": "Como o tipo da variável afeta o uso de memória?"
     }
     """
     sample_quiz_response = """
@@ -148,6 +151,8 @@ def test_phase2_instructional_model(mock_pipeline):
         assert len(im.modules) == 1
         assert len(im.modules[0].information_items) == 1
         assert im.modules[0].information_items[0].category == CDTCategory.FACT
+        explanations = [e for e in im.modules[0].instructional_elements if e.category == InstructionalCategory.EXPLANATORY]
+        assert len(explanations) == 1
         assessments = [e for e in im.modules[0].instructional_elements if e.category == InstructionalCategory.ASSESSMENT]
         assert len(assessments) == 1
         assert len(assessments[0].quizzes) == 1
@@ -159,7 +164,7 @@ def test_educom_rag_pipeline_end_to_end(sample_pdf_path, tmp_path):
     Testa a execução de ponta a ponta do EducomRAGPipeline gerando o JSON PIM.
     """
     output_json = str(tmp_path / "output_pim.json")
-    pipeline = EducomRAGPipeline()
+    pipeline = EducomRAGPipeline(persist_dir=str(tmp_path / "chroma"))
 
     pim_doc = pipeline.run(
         pdf_path=sample_pdf_path,
@@ -168,11 +173,15 @@ def test_educom_rag_pipeline_end_to_end(sample_pdf_path, tmp_path):
         structured_layout=False,
     )
 
-    # 1. Validação Estrutural e de Tipos Pydantic (Camada 2 do TCC)
+    # 1. Validação Estrutural e de Tipos Pydantic (Fase 3 / Capítulo 4 do TCC)
     assert isinstance(pim_doc, EducomPIMDocument)
     assert pim_doc.metadata.structured is True
+    assert pim_doc.metadata.llm_backend
+    assert pim_doc.metadata.embedding_model == "all-MiniLM-L6-v2"
     assert "total_tokens" in pim_doc.metadata.token_usage
     assert "llm_calls" in pim_doc.metadata.token_usage
+    assert pim_doc.metadata.audit_stats["structural_pydantic_valid"] is True
+    assert "audit_sample_rate" not in pim_doc.metadata.audit_stats
 
     # 2. Validação do Modelo Conceitual (Fase 1 do TCC)
     conceptual = pim_doc.conceptual_model
@@ -184,6 +193,7 @@ def test_educom_rag_pipeline_end_to_end(sample_pdf_path, tmp_path):
     valid_rel_types = {"part-of", "type-of", "implies", "uses"}
     for rel in conceptual.relationships:
         assert rel.type in valid_rel_types
+        assert rel.relation_type != RelationshipType.ASSOCIATED_WITH
         assert rel.source.startswith("c_")
         assert rel.target.startswith("c_")
 
@@ -217,7 +227,8 @@ def test_educom_rag_pipeline_end_to_end(sample_pdf_path, tmp_path):
 
 def test_convert_document_to_pim_interoperability():
     """
-    Testa a interoperabilidade e conversão do modelo legado Document para o PIM EDUCOM-ML.
+    Testa a interoperabilidade e conversão do modelo legado Document para o PIM EDUCOM-ML
+    sem uso de valores mágicos hardcoded nos metadados.
     """
     sec = Section(
         id="sec_0",
@@ -237,27 +248,45 @@ def test_convert_document_to_pim_interoperability():
     doc = Document(
         document_id="doc_test",
         title="tecnologias_educacionais.pdf",
-        metadata={"token_usage": {"total_tokens": 13570, "llm_calls": 15}, "rag_chunks_created": 190},
+        metadata={"token_usage": {"total_tokens": 420, "llm_calls": 3}, "rag_chunks_created": 12},
         sections=[sec]
     )
 
     pim = convert_document_to_pim(doc)
     assert isinstance(pim, EducomPIMDocument)
-    assert pim.metadata.rag_chunks_created == 190
+    assert pim.metadata.rag_chunks_created == 12
+    assert pim.metadata.token_usage["total_tokens"] == 420
+    assert pim.metadata.token_usage["llm_calls"] == 3
     assert pim.conceptual_model.domain.name_domain == "Tecnologias Educacionais"
     assert len(pim.instructional_model.cdt_cards) >= 1
     assert len(pim.instructional_model.quizzes) >= 1
     assert "Baseia-se diretamente no documento:" in pim.instructional_model.quizzes[0].justification
 
+    # Quando metadados não existem, deve assumir 0 (nunca constantes mágicas como 13570/190)
+    empty_doc = Document(document_id="doc_empty", title="vazio.pdf", metadata={}, sections=[sec])
+    empty_pim = convert_document_to_pim(empty_doc)
+    assert empty_pim.metadata.token_usage["total_tokens"] == 0
+    assert empty_pim.metadata.token_usage["llm_calls"] == 0
+    assert empty_pim.metadata.rag_chunks_created == 0
 
-def test_api_pim_endpoint(sample_pdf_path):
-    """
-    Testa o endpoint /ingest/pim da API FastAPI retornando o PIM JSON.
-    """
+
+def test_api_pim_requires_auth(sample_pdf_path):
+    """Garante que o endpoint /ingest/pim exige X-API-Key válida."""
     client = TestClient(app)
     with open(sample_pdf_path, "rb") as f:
         files = {"file": ("sample.pdf", f, "application/pdf")}
         resp = client.post("/ingest/pim", files=files)
+        assert resp.status_code == 403
+
+
+def test_api_pim_endpoint(sample_pdf_path):
+    """
+    Testa o endpoint /ingest/pim da API FastAPI retornando o PIM JSON autenticado.
+    """
+    client = TestClient(app)
+    with open(sample_pdf_path, "rb") as f:
+        files = {"file": ("sample.pdf", f, "application/pdf")}
+        resp = client.post("/ingest/pim", files=files, headers=AUTH_HEADERS)
         assert resp.status_code == 200
         data = resp.json()
 
@@ -267,3 +296,130 @@ def test_api_pim_endpoint(sample_pdf_path):
         assert data["metadata"]["structured"] is True
         assert len(data["conceptual_model"]["modules"]) > 0
         assert len(data["instructional_model"]["cdt_cards"]) > 0
+
+
+def test_verify_quote_in_text_discards_ungrounded_llm_quizzes(mock_pipeline):
+    """
+    Item C1: Citações inexistentes no documento-fonte devem retornar None e
+    fazer o gerador descartar questões alucinadas do LLM.
+    """
+    context = "A aprendizagem móvel amplia o acesso ao conteúdo didático em diferentes tempos e espaços."
+    assert mock_pipeline._verify_quote_in_text("trecho completamente inventado pelo modelo", context, context) is None
+
+    valid_quote = "amplia o acesso ao conteúdo didático"
+    assert mock_pipeline._verify_quote_in_text(valid_quote, context, context) == valid_quote
+
+    # Mock LLM devolvendo 1 questão alucinada (descartada) e 1 questão literalmente ancorada (aceita)
+    llm_payload = """
+    {
+      "quizzes": [
+        {
+          "question": "Questão alucinada sobre Marte?",
+          "options": ["A) Marte", "B) Lua", "C) Sol", "D) Terra"],
+          "correct_answer": "A",
+          "ground_quote": "Os foguetes colonizaram Marte em 1990."
+        },
+        {
+          "question": "O que a aprendizagem móvel amplia segundo o texto?",
+          "options": ["A) O acesso ao conteúdo didático", "B) Apenas provas presenciais", "C) Custos de papel", "D) Nenhuma das anteriores"],
+          "correct_answer": "A",
+          "ground_quote": "amplia o acesso ao conteúdo didático em diferentes tempos e espaços"
+        }
+      ]
+    }
+    """
+    mock_pipeline.audit_exact_matches = 0
+    mock_pipeline.audit_rejected_quotes = 0
+    mock_pipeline.audit_llm_quizzes_evaluated = 0
+    mock_pipeline.audit_extractive_fallback_quizzes = 0
+
+    with patch.object(mock_pipeline.model_manager, "generate_with_usage", return_value={"text": llm_payload, "tokens_in": 50, "tokens_out": 40, "backend": "mock_llm"}):
+        quizzes = mock_pipeline._generate_grounded_quizzes("sec_0", context, context)
+
+    assert len(quizzes) == 1
+    assert "aprendizagem móvel" in quizzes[0].question.lower()
+    assert mock_pipeline.audit_rejected_quotes == 1
+    assert mock_pipeline.audit_exact_matches == 1
+    assert mock_pipeline.audit_llm_quizzes_evaluated == 2
+    assert quizzes[0].correct_answer in ["A", "B", "C", "D"]
+
+
+def test_concept_relationship_type_conversion_and_strict_schema():
+    """Itens C8 e C9: Valida conversão de type='part-of' e tipagem estrita sem Any."""
+    rel = ConceptRelationship(source="c_0", target="c_1", type="part-of")
+    assert rel.source_concept_id == "c_0"
+    assert rel.target_concept_id == "c_1"
+    assert rel.relation_type == RelationshipType.PART_OF
+
+    with pytest.raises(ValidationError):
+        ConceptualModel(relationships=["relacao_invalida"])  # type: ignore
+
+    with pytest.raises(ValidationError):
+        InstructionalModel(quizzes=[12345])  # type: ignore
+
+
+def test_extract_concept_relationships_word_boundaries(mock_pipeline):
+    """
+    Item C5: Palavras como 'causa' ou 'usuário' não devem disparar relação global 'uses';
+    co-ocorrência na mesma sentença deve inferir a relação correta com delimitadores \\b.
+    """
+    concepts = [
+        ConceptItem(id="c_0", name="Aprendizagem Móvel"),
+        ConceptItem(id="c_1", name="RAG"),
+        ConceptItem(id="c_2", name="Alucinação"),
+    ]
+    text_with_substrings = (
+        "O usuário relata a causa do problema na pausa do sistema. "
+        "A Aprendizagem Móvel utiliza RAG no módulo de ensino. "
+        "A ausência de RAG implica maior risco de Alucinação."
+    )
+    rels = mock_pipeline._extract_concept_relationships(concepts, text_with_substrings)
+    edge_map = {(r.source, r.target): r.type for r in rels}
+    assert edge_map.get(("c_0", "c_1")) == "uses"
+    assert edge_map.get(("c_1", "c_2")) == "implies"
+
+
+def test_doc_id_is_deterministic(sample_pdf_path):
+    """Item C6: _compute_file_doc_id deve ser determinístico via SHA-256."""
+    id1 = _compute_file_doc_id(sample_pdf_path, page_range=(1, 3))
+    id2 = _compute_file_doc_id(sample_pdf_path, page_range=(1, 3))
+    assert id1 == id2
+    assert id1.startswith("doc_")
+    assert id1.endswith("_p1_3")
+
+
+def test_vector_store_min_similarity_and_cleanup(tmp_path):
+    """Item C11: Verifica parâmetro min_similarity e remoção por doc_id."""
+    vs = VectorStoreManager(persist_dir=str(tmp_path / "chroma_unit"))
+    chunks_added = vs.add_document_chunks(
+        "doc_u1",
+        [{"id": "sec_0", "title": "RAG", "content": "Arquitetura RAG reduz alucinações com busca vetorial."}],
+    )
+    assert chunks_added == 1
+    hits = vs.search("busca vetorial RAG", top_k=2, doc_id_filter="doc_u1", min_similarity=0.1)
+    assert len(hits) == 1
+    vs.delete_document("doc_u1")
+    assert vs.search("busca vetorial RAG", top_k=2, doc_id_filter="doc_u1", min_similarity=0.1) == []
+
+
+def test_model_manager_strict_mode_and_clean_fallback(monkeypatch):
+    """Item C12: Modo estrito falha explicitamente sem LLM e fallback não vaza texto de contratação."""
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.setenv("USE_OLLAMA", "false")
+
+    strict_mm = ModelManager(gguf_path=None, strict_llm=True)
+    with pytest.raises(RuntimeError):
+        strict_mm.generate("Teste sem provedor")
+
+    offline_mm = ModelManager(gguf_path=None, strict_llm=False)
+    tutor_prompt = (
+        "=== CONTEXTO DO DOCUMENTO ===\n"
+        "[Seção/Capítulo: Intro]\nPython usa tipagem dinâmica.\n"
+        "=== PERGUNTA DO ESTUDANTE ===\nComo funciona tipagem em Python?\n"
+        "=== RESPOSTA DIDÁTICA DO TUTOR ==="
+    )
+    ans = offline_mm.generate(tutor_prompt, max_tokens=200)
+    assert "custo de inspeção/entrevista" not in ans
+    assert "contratação" not in ans
