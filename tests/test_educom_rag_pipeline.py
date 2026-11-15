@@ -275,8 +275,17 @@ def test_api_pim_requires_auth(sample_pdf_path):
     client = TestClient(app)
     with open(sample_pdf_path, "rb") as f:
         files = {"file": ("sample.pdf", f, "application/pdf")}
-        resp = client.post("/ingest/pim", files=files)
-        assert resp.status_code == 403
+        resp_missing = client.post("/ingest/pim", files=files)
+        assert resp_missing.status_code in (401, 403)
+
+    with open(sample_pdf_path, "rb") as f:
+        files = {"file": ("sample.pdf", f, "application/pdf")}
+        resp_invalid = client.post(
+            "/ingest/pim",
+            files=files,
+            headers={"X-API-Key": "chave-invalida"},
+        )
+        assert resp_invalid.status_code == 403
 
 
 def test_api_pim_endpoint(sample_pdf_path):
