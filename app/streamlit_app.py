@@ -19,7 +19,10 @@ from app.pipelines.nlp_pipeline import format_section_title
 def get_pdf_page_count(path: str) -> int:
     """Retorna a contagem total de páginas de um arquivo PDF de forma rápida."""
     try:
-        import fitz
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            import fitz
         doc = fitz.open(path)
         cnt = len(doc)
         doc.close()
@@ -81,16 +84,22 @@ with st.sidebar:
     st.header("🤖 Motor de IA (LLM)")
     gemini_key_input = st.text_input(
         "Chave API Google Gemini (Opcional)",
-        value=os.environ.get("GEMINI_API_KEY", ""),
+        value="",
         type="password",
-        help="Cole sua chave gratuita do Google AI Studio para respostas generativas ricas sem precisar de Ollama local."
+        help="Opcional: sobrescreva a chave configurada em .env para respostas generativas sem precisar de Ollama local."
     )
     if gemini_key_input:
         os.environ["GEMINI_API_KEY"] = gemini_key_input.strip()
 
+    has_env_gemini = bool(
+        os.environ.get("GEMINI_API_KEY")
+        or os.environ.get("GOOGLE_GEMINI_API_KEY")
+        or os.environ.get("GOOGLE_API_KEY")
+    )
+    gemini_model_name = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     is_ollama_env = os.environ.get("USE_OLLAMA", "false").lower() == "true"
-    if gemini_key_input:
-        st.success("🟢 Motor Generativo Google Gemini ativo")
+    if gemini_key_input or has_env_gemini:
+        st.success(f"🟢 Motor Generativo Google Gemini ativo ({gemini_model_name})")
     elif is_ollama_env:
         st.info("💻 Motor Ollama Local configurado (.env)")
     else:
@@ -287,6 +296,10 @@ if uploaded:
                     item_k = item.get("top_k", top_k_select)
                     backend_code = item.get("backend", "LLM")
                     backend_map = {
+                        "gemini/gemini-3.5-flash-lite": "Google Gemini (3.5 Flash Lite) 🌐",
+                        "gemini/gemini-flash-lite-latest": "Google Gemini (Flash Lite Latest) 🌐",
+                        "gemini/gemini-2.5-flash": "Google Gemini (2.5 Flash) 🌐",
+                        "gemini/gemini-2.5-flash-lite": "Google Gemini (2.5 Flash Lite) 🌐",
                         "gemini/gemini-1.5-flash": "Google Gemini (1.5 Flash) 🌐",
                         "gemini/gemini-2.0-flash": "Google Gemini (2.0 Flash) 🌐",
                         "ollama/llama3.2:3b": "Ollama Local (llama3.2:3b) 🖥️",
@@ -367,13 +380,28 @@ if uploaded:
             mi = pim.get("instructional_model", {})
 
             # Métricas DSR
-            col1, col2, col3 = st.columns(3)
+            token_usage = meta.get("token_usage", {})
+            audit_stats = meta.get("audit_stats", {})
+            col1, col2, col3, col4 = st.columns(4)
             with col1:
                 st.metric("Chunks Vetorizados (ChromaDB)", meta.get("rag_chunks_created", 0))
             with col2:
-                st.metric("Tokens Utilizados", meta.get("token_usage", {}).get("total_tokens", 0))
+                st.metric("Tokens Utilizados", token_usage.get("total_tokens", 0))
             with col3:
-                st.metric("Chamadas LLM", meta.get("token_usage", {}).get("llm_calls", 0))
+                st.metric(
+                    "Chamadas LLM / Extrativas",
+                    f"{token_usage.get('llm_calls_succeeded', 0)} / {token_usage.get('extractive_fallback_calls', 0)}",
+                )
+            with col4:
+                st.metric(
+                    "Taxa Citação Literal LLM",
+                    f"{int(float(audit_stats.get('quote_exact_match_rate', 0.0)) * 100)}%",
+                )
+            st.caption(
+                f"🤖 Backend ativo: `{meta.get('llm_backend', 'unknown')}` | "
+                f"Modo: `{meta.get('execution_mode', 'unknown')}` | "
+                f"Conformidade Pydantic: `{audit_stats.get('structural_pydantic_compliance', 'N/A')}`"
+            )
 
             tab_mc, tab_mi, tab_json = st.tabs([
                 "🧠 Modelo Conceitual (MC)",

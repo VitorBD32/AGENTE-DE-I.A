@@ -14,6 +14,7 @@ import hashlib
 import os
 import re
 import json
+import subprocess
 import time
 import logging
 from typing import List, Dict, Any, Optional, Tuple
@@ -61,12 +62,50 @@ from app.pipelines.nlp_pipeline import (
     get_model_manager,
     reshuffle_mc_options,
     build_randomized_mc_options,
+    is_caption_or_source,
+    is_running_header_or_footer,
 )
 from app.db.vector_store import get_vector_store
 from app.utils.llm_parsing import extract_first_json_object
 from app.utils.metrics import record_time
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_for_literal_match(text: str) -> str:
+    """Deshifeniza quebras de linha de PDF e colapsa espaços para comparação literal."""
+    dehyphenated = re.sub(r'-\s*\n\s*', '', text or "")
+    return re.sub(r'\s+', ' ', dehyphenated).strip()
+
+
+def _truncate_at_word_boundary(text: str, max_chars: int = 220) -> str:
+    """Limita texto ao máximo de caracteres sem cortar palavras ao meio e sem adicionar reticências."""
+    clean = _normalize_for_literal_match(text)
+    if len(clean) <= max_chars:
+        return clean
+    cutoff = clean[: max_chars + 1].rfind(" ")
+    if cutoff >= max_chars // 2:
+        trimmed = clean[:cutoff]
+    else:
+        trimmed = clean[:max_chars]
+    return trimmed.rstrip(" ,;:-")
+
+
+def _get_git_commit_short() -> str:
+    """Obtém o hash curto do commit Git atual sem propagar falhas."""
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip()
+    except Exception:
+        pass
+    return "unknown"
 
 
 def _compute_file_doc_id(pdf_path: str, page_range: Optional[Tuple[int, int]] = None) -> str:
@@ -115,6 +154,11 @@ class EducomRAGPipeline:
         top_k_module: int = 6,
         page_range: Optional[Tuple[int, int]] = None,
         max_modules: Optional[int] = None,
+        strict_llm: bool = False,
+        force_extractive: bool = False,
+        chunk_size: int = 180,
+        chunk_overlap: int = 40,
+        min_similarity: float = 0.35,
     ) -> EducomPIMDocument:
         """
         Executa a esteira completa de ponta a ponta gerando o JSON PIM.
@@ -128,6 +172,11 @@ class EducomRAGPipeline:
             top_k_module: top_k para busca contextual de módulos (padrão 6, Seção 4.3 do TCC).
             page_range: Intervalo opcional de páginas (start_p, end_p) para focar a análise.
             max_modules: Limite máximo de módulos a processar (otimização para documentos grandes).
+            strict_llm: Se True, falha se nenhum provedor LLM real responder.
+            force_extractive: Se True, força execução determinística offline (sintetizador extrativo).
+            chunk_size: Tamanho alvo de cada fragmento vetorial em palavras.
+            chunk_overlap: Sobreposição de palavras entre fragmentos consecutivos.
+            min_similarity: Limiar mínimo de similaridade cosseno na busca vetorial.
 
         Returns:
             EducomPIMDocument: Instância Pydantic validada do PIM.
@@ -140,7 +189,12 @@ class EducomRAGPipeline:
         self._run_tokens_in = 0
         self._run_tokens_out = 0
         self._run_llm_calls = 0
+        self._run_llm_calls_succeeded = 0
+        self._run_extractive_fallback_calls = 0
         self._run_backends: List[str] = []
+        self._active_strict_llm = strict_llm
+        self._active_force_extractive = force_extractive
+        self._active_min_similarity = min_similarity
 
         active_doc_id = _compute_file_doc_id(pdf_path, page_range=page_range)
 
@@ -183,7 +237,7 @@ class EducomRAGPipeline:
             for i, s in enumerate(sections_data)
         ]
         rag_chunks_created = self.vector_store.add_document_chunks(
-            active_doc_id, chunks_to_index, chunk_size=180, chunk_overlap=40
+            active_doc_id, chunks_to_index, chunk_size=chunk_size, chunk_overlap=chunk_overlap
         )
         logger.info(f"[Educom-AI][Fase 0] Indexados {rag_chunks_created} chunks no ChromaDB para doc_id={active_doc_id}")
 
@@ -301,20 +355,48 @@ class EducomRAGPipeline:
         rejected_quotes = self.audit_rejected_quotes
         extractive_fallbacks = self.audit_extractive_fallback_quizzes
         verification_rate = round(exact_matches / llm_evaluated, 2) if llm_evaluated > 0 else 0.0
-        active_backend = self._run_backends[-1] if self._run_backends else getattr(self.model_manager, "_active_backend", "none")
+        llm_calls_ok = getattr(self, "_run_llm_calls_succeeded", 0)
+        extractive_calls = getattr(self, "_run_extractive_fallback_calls", 0)
+        non_offline_backends = [b for b in self._run_backends if b != "sintetizador_extrativo_offline"]
+        if non_offline_backends:
+            active_backend = non_offline_backends[-1]
+        elif self._run_backends:
+            active_backend = self._run_backends[-1]
+        else:
+            active_backend = getattr(self.model_manager, "_active_backend", "none")
+
+        if llm_calls_ok > 0 and extractive_calls == 0:
+            execution_mode = "llm"
+        elif llm_calls_ok > 0 and extractive_calls > 0:
+            execution_mode = "hybrid_fallback"
+        else:
+            execution_mode = "extractive_offline"
 
         metadata_obj = EducomMetadata(
             structured=True,
             llm_backend=active_backend,
+            execution_mode=execution_mode,
             embedding_model="all-MiniLM-L6-v2",
             token_usage={
                 "tokens_in": self._run_tokens_in,
                 "tokens_out": self._run_tokens_out,
                 "total_tokens": self._run_tokens_in + self._run_tokens_out,
                 "llm_calls": self._run_llm_calls,
+                "llm_calls_succeeded": llm_calls_ok,
+                "extractive_fallback_calls": extractive_calls,
             },
             rag_chunks_created=rag_chunks_created,
             source_file=pdf_path,
+            pipeline_config={
+                "chunk_size": chunk_size,
+                "chunk_overlap": chunk_overlap,
+                "min_similarity": min_similarity,
+                "top_k_concept": top_k_concept,
+                "top_k_module": top_k_module,
+                "strict_llm": strict_llm,
+                "force_extractive": force_extractive,
+                "git_commit": _get_git_commit_short(),
+            },
             audit_stats={
                 "total_quizzes_generated": total_quizzes,
                 "llm_quizzes_evaluated": llm_evaluated,
@@ -355,17 +437,28 @@ class EducomRAGPipeline:
     # -----------------------------------------------------------------
     def _call_tracked_llm(self, prompt: str, max_tokens: int = 400) -> str:
         """Executa geração via ModelManager contabilizando tokens, chamadas e backend desta execução."""
-        gen = self.model_manager.generate_with_usage(prompt, max_tokens=max_tokens)
+        gen = self.model_manager.generate_with_usage(
+            prompt,
+            max_tokens=max_tokens,
+            strict_llm=getattr(self, "_active_strict_llm", None),
+            force_extractive=getattr(self, "_active_force_extractive", False),
+        )
         self._run_tokens_in = getattr(self, "_run_tokens_in", 0) + int(gen.get("tokens_in", 0))
         self._run_tokens_out = getattr(self, "_run_tokens_out", 0) + int(gen.get("tokens_out", 0))
         self._run_llm_calls = getattr(self, "_run_llm_calls", 0) + 1
         backend = gen.get("backend", "unknown")
+        if backend == "sintetizador_extrativo_offline":
+            self._run_extractive_fallback_calls = getattr(self, "_run_extractive_fallback_calls", 0) + 1
+        else:
+            self._run_llm_calls_succeeded = getattr(self, "_run_llm_calls_succeeded", 0) + 1
         if hasattr(self, "_run_backends"):
             self._run_backends.append(backend)
         return str(gen.get("text", ""))
 
     def _has_active_generative_llm(self) -> bool:
         """Indica se há um provedor generativo real (Gemini, Ollama ou llama.cpp) configurado."""
+        if getattr(self, "_active_force_extractive", False):
+            return False
         mm = self.model_manager
         has_gemini = bool(
             getattr(mm, "gemini_api_key", None)
@@ -435,7 +528,7 @@ class EducomRAGPipeline:
                         id=c_id,
                         name=c_name,
                         description=c_desc[:300],
-                        ground_quote=verified_quote[:180] if verified_quote else None,
+                        ground_quote=_truncate_at_word_boundary(verified_quote, 220) if verified_quote else None,
                     ))
 
                 for r in parsed.get("relationships", []):
@@ -471,17 +564,31 @@ class EducomRAGPipeline:
                 concepts.append(ConceptItem(
                     id=c_id,
                     name=term if any(ch.isupper() for ch in term) else term.capitalize(),
-                    description=anchor_sentence[:240] if anchor_sentence else f"Termo '{term}' identificado no módulo {sec_title}.",
-                    ground_quote=anchor_sentence[:180] if anchor_sentence else None,
+                    description=_truncate_at_word_boundary(anchor_sentence, 240) if anchor_sentence else f"Termo '{term}' identificado no módulo {sec_title}.",
+                    ground_quote=_truncate_at_word_boundary(anchor_sentence, 220) if anchor_sentence else None,
                 ))
 
         return concepts, rels, inferred_domain, concept_counter
+
+    def _strip_noise_lines(self, text: str) -> str:
+        """Remove linhas de legendas, fontes e cabeçalhos/rodapés correntes."""
+        kept = [
+            ln.strip()
+            for ln in (text or "").splitlines()
+            if ln.strip() and not is_caption_or_source(ln) and not is_running_header_or_footer(ln)
+        ]
+        return "\n".join(kept)
 
     def _find_sentence_for_term(self, term: str, text: str) -> str:
         """Localiza uma sentença literal do texto que mencione o termo."""
         if not text:
             return ""
-        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if len(s.strip()) > 15]
+        cleaned_text = self._strip_noise_lines(text)
+        sentences = [
+            _normalize_for_literal_match(s)
+            for s in re.split(r'(?<=[.!?])\s+|\n+', cleaned_text)
+            if len(s.strip()) > 15 and not is_caption_or_source(s) and not is_running_header_or_footer(s)
+        ]
         if term:
             pattern = re.compile(rf'\b{re.escape(term)}\b', re.IGNORECASE)
             for s in sentences:
@@ -503,23 +610,25 @@ class EducomRAGPipeline:
         Código 4.1 do TCC: Filtragem e recuperação vetorial contextual por conceito,
         retornando também os IDs dos chunks recuperados e o trecho inicial para rastreabilidade.
         """
+        threshold = getattr(self, "_active_min_similarity", 0.35)
         try:
             matches = self.vector_store.search(
                 query=concept_name,
                 top_k=top_k,
                 doc_id_filter=active_doc_id,
-                min_similarity=0.35,
+                min_similarity=threshold,
             )
             if matches:
                 texts = [m["text"] for m in matches if m.get("text")]
                 chunk_ids = [str(m["id"]) for m in matches if m.get("id")]
                 first_clean = re.sub(r'^\[[^\]]+\]\s*', '', texts[0]).strip() if texts else ""
-                excerpt = first_clean[:180] if first_clean else None
+                excerpt = _truncate_at_word_boundary(first_clean, 220) if first_clean else None
                 return "\n".join(texts), chunk_ids, excerpt
         except Exception as e:
             logger.warning(f"Erro na busca vetorial por conceito: {e}")
 
-        return fallback_text, [], (fallback_text[:180].strip() if fallback_text else None)
+        fb = _truncate_at_word_boundary(fallback_text, 220) if fallback_text else None
+        return fallback_text, [], fb
 
     def _retrieve_concept_context(
         self,
@@ -551,12 +660,13 @@ class EducomRAGPipeline:
         Recuperação vetorial ampliada ao nível do módulo (top_k=6) com IDs dos chunks.
         """
         query = f"{module_title} " + " ".join(concepts)
+        threshold = getattr(self, "_active_min_similarity", 0.35)
         try:
             matches = self.vector_store.search(
                 query=query,
                 top_k=top_k,
                 doc_id_filter=active_doc_id,
-                min_similarity=0.35,
+                min_similarity=threshold,
             )
             if matches:
                 texts = [m["text"] for m in matches if m.get("text")]
@@ -633,7 +743,7 @@ class EducomRAGPipeline:
             content=str(content)[:300],
             explanatory=explanatory,
             exploratory=exploratory,
-            ground_quote=ground_quote[:180] if ground_quote else None,
+            ground_quote=_truncate_at_word_boundary(ground_quote, 220) if ground_quote else None,
             source_chunk_ids=source_chunk_ids or [],
         )
 
@@ -689,7 +799,8 @@ class EducomRAGPipeline:
             ]
             shuffled_options, shuffled_letter = reshuffle_mc_options(options_in, raw_correct)
 
-            justification = f'Baseia-se diretamente no documento: "{verified_quote[:180]}"'
+            verified_clean = _truncate_at_word_boundary(verified_quote, 220)
+            justification = f'Baseia-se diretamente no documento: "{verified_clean}"'
 
             quizzes.append(EducomQuiz(
                 id=f"quiz_{module_id}_{len(quizzes)}",
@@ -698,7 +809,7 @@ class EducomRAGPipeline:
                 options=shuffled_options,
                 correct_answer=shuffled_letter if shuffled_letter in ["A", "B", "C", "D"] else "A",
                 justification=justification,
-                ground_quote=verified_quote[:180],
+                ground_quote=verified_clean,
                 source_chunk_ids=source_chunk_ids or [],
             ))
 
@@ -707,8 +818,9 @@ class EducomRAGPipeline:
             quote = self._find_best_anchor_quote("Conceito principal", module_context or full_text)
             if quote:
                 self.audit_extractive_fallback_quizzes += 1
+                clean_quote = _truncate_at_word_boundary(quote, 220)
                 options, correct_letter = build_randomized_mc_options(
-                    quote[:120],
+                    clean_quote,
                     [
                         "O texto refuta completamente essa afirmação.",
                         "Trata-se de uma hipótese não mencionada no material analisado.",
@@ -722,32 +834,32 @@ class EducomRAGPipeline:
                     question=f"De acordo com o texto do módulo {module_id}, qual afirmativa está fundamentada no material?",
                     options=options,
                     correct_answer=correct_letter,
-                    justification=f'Baseia-se diretamente no documento: "{quote[:180]}"',
-                    ground_quote=quote[:180],
+                    justification=f'Baseia-se diretamente no documento: "{clean_quote}"',
+                    ground_quote=clean_quote,
                     source_chunk_ids=source_chunk_ids or [],
                 ))
 
         return quizzes
 
     def _find_literal_match(self, quote: str, context: str, full_text: str) -> Optional[str]:
-        """Verifica se `quote` ocorre literalmente (normalizando espaços) em `context` ou `full_text`."""
-        clean_q = re.sub(r'\s+', ' ', (quote or "").strip().strip('"\'')).strip()
+        """Verifica se `quote` ocorre literalmente (normalizando espaços e hifenização) em `context` ou `full_text`."""
+        clean_q = _normalize_for_literal_match((quote or "").strip().strip('"\''))
         if len(clean_q) < 12:
             return None
 
         for source in (context, full_text):
             if not source:
                 continue
-            norm_source = re.sub(r'\s+', ' ', source).strip()
+            norm_source = _normalize_for_literal_match(source)
             idx = norm_source.lower().find(clean_q.lower())
             if idx != -1:
-                return norm_source[idx: idx + len(clean_q)][:180]
+                return _truncate_at_word_boundary(norm_source[idx: idx + len(clean_q)], 220)
         return None
 
     def _verify_quote_in_text(self, quote: str, context: str, full_text: str) -> Optional[str]:
         """
         Verifica a correspondência literal da citação no documento-fonte (Seção 4.4.2 do TCC).
-        Retorna o trecho literal confirmado (até 180 chars) ou None caso não exista no texto,
+        Retorna o trecho literal confirmado (até 220 chars, sem corte de palavra) ou None caso não exista no texto,
         permitindo o descarte do item não fundamentado em `_generate_grounded_quizzes`.
         """
         matched = self._find_literal_match(quote, context, full_text)
@@ -761,12 +873,18 @@ class EducomRAGPipeline:
         return None
 
     def _find_best_anchor_quote(self, query: str, context: str) -> str:
-        """Localiza uma sentença âncora literal representativa no contexto (sem prefixos de chunk)."""
-        clean_ctx = re.sub(r'\[[^\]]+\]\s*', '', context or "")
-        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', clean_ctx) if len(s.strip()) > 20]
+        """Localiza uma sentença âncora literal representativa no contexto (sem prefixos de chunk, legendas ou cabeçalhos)."""
+        clean_ctx = self._strip_noise_lines(context or "")
+        clean_ctx = re.sub(r'\[[^\]]+\]\s*', '', clean_ctx)
+        clean_ctx = self._strip_noise_lines(clean_ctx)
+        sentences = [
+            _normalize_for_literal_match(s)
+            for s in re.split(r'(?<=[.!?])\s+|\n+', clean_ctx)
+            if len(s.strip()) > 20 and not is_caption_or_source(s) and not is_running_header_or_footer(s)
+        ]
         if sentences:
-            return sentences[0][:180]
-        return clean_ctx[:180].strip()
+            return _truncate_at_word_boundary(sentences[0], 220)
+        return _truncate_at_word_boundary(clean_ctx, 220)
 
     # -----------------------------------------------------------------
     # MÉTODOS AUXILIARES: Inferência de Domínio e Relações Semânticas
@@ -1403,7 +1521,7 @@ def convert_document_to_pim(doc: Document) -> EducomPIMDocument:
                 content=desc or f"Definição pedagógica de {c.name} estruturada para dispositivos móveis.",
                 explanatory=sec.summary or None,
                 exploratory=f"Como o conceito {c.name} se aplica no contexto estudado?",
-                ground_quote=sec.summary[:180] if sec.summary else None,
+                ground_quote=_truncate_at_word_boundary(sec.summary, 220) if sec.summary else None,
             ))
 
         modules.append(Module(
@@ -1415,10 +1533,10 @@ def convert_document_to_pim(doc: Document) -> EducomPIMDocument:
         ))
 
         for i, q in enumerate(sec.quizzes):
-            quote = getattr(q, "ground_quote", None) or ""
+            quote = _truncate_at_word_boundary(getattr(q, "ground_quote", None) or "", 220)
             justification = q.justification
             if quote and "Baseia-se diretamente" not in justification:
-                justification = f'Baseia-se diretamente no documento: "{quote[:180]}"'
+                justification = f'Baseia-se diretamente no documento: "{quote}"'
 
             quizzes.append(EducomQuiz(
                 id=f"quiz_{sec.id}_{i}",
@@ -1427,7 +1545,7 @@ def convert_document_to_pim(doc: Document) -> EducomPIMDocument:
                 options=q.options if q.options else ["A) Opção 1", "B) Opção 2", "C) Opção 3", "D) Opção 4"],
                 correct_answer=q.correct_answer or "A",
                 justification=justification,
-                ground_quote=quote[:180] if quote else None,
+                ground_quote=quote or None,
             ))
 
     pipeline_helper = EducomRAGPipeline()

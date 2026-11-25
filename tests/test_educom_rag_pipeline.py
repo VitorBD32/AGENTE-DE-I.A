@@ -15,7 +15,9 @@ from app.pipelines.educom_rag_pipeline import (
     EducomRAGPipeline,
     convert_document_to_pim,
     _compute_file_doc_id,
+    _truncate_at_word_boundary,
 )
+from app.pipelines.nlp_pipeline import segment_text_from_blocks
 from app.models.model_manager import ModelManager
 from app.db.vector_store import VectorStoreManager
 from app.models.schema import (
@@ -214,7 +216,7 @@ def test_educom_rag_pipeline_end_to_end(sample_pdf_path, tmp_path):
         assert len(q.options) >= 4
         assert "Baseia-se diretamente no documento:" in q.justification
         assert q.ground_quote is not None
-        assert len(q.ground_quote) <= 180
+        assert len(q.ground_quote) <= 220
 
     # 5. Validação da persistência do arquivo JSON PIM
     assert os.path.exists(output_json)
@@ -432,3 +434,96 @@ def test_model_manager_strict_mode_and_clean_fallback(monkeypatch):
     ans = offline_mm.generate(tutor_prompt, max_tokens=200)
     assert "custo de inspeção/entrevista" not in ans
     assert "contratação" not in ans
+
+
+def test_truncate_at_word_boundary_preserves_words_and_dehyphenates():
+    """Garante truncamento em fronteira de palavra sem reticências e sem corte no meio da palavra."""
+    source = (
+        "A transposição didática preserva a coerência epistemo-\n"
+        "lógica e organiza conceitos estruturados para dispositivos móveis."
+    )
+    truncated = _truncate_at_word_boundary(source, max_chars=75)
+    assert "epistemológica" in truncated
+    assert not truncated.endswith("...")
+    assert not truncated.endswith("estruturad")
+    assert len(truncated) <= 75
+
+
+def test_layout_and_term_filter_skip_headers_and_captions(mock_pipeline):
+    """Cabeçalhos correntes e legendas de figuras devem ser filtrados da segmentação e busca de sentenças."""
+    pages = [
+        {
+            "page_number": 21,
+            "blocks": [
+                {"text": "Capítulo 3. METODOLOGIA DA PESQUISA 21", "type": "header", "fontsize": 10},
+                {"text": "[Figura 2: Ciclo metodológico da Design Science Research]", "type": "paragraph", "fontsize": 10},
+                {"text": "O método orienta a construção do artefato com base em Design Science Research e rigor técnico.", "type": "paragraph", "fontsize": 11},
+            ],
+        }
+    ]
+    sections = segment_text_from_blocks(pages)
+    assert len(sections) == 1
+    assert "Capítulo 3. METODOLOGIA" not in sections[0]["title"]
+    assert "Figura 2" not in sections[0]["content"]
+
+    raw_text = (
+        "[Figura 2: Ciclo metodológico da Design Science Research]\n"
+        "O método adota Design Science Research para validar a arquitetura computacional."
+    )
+    anchor = mock_pipeline._find_sentence_for_term("Design Science Research", raw_text)
+    assert "Figura 2" not in anchor
+    assert "arquitetura computacional" in anchor
+
+
+def test_model_manager_gemini_rest_usage_metadata(monkeypatch):
+    """Valida leitura de usageMetadata real na API REST v1beta para gemini-3.5-flash-lite."""
+    monkeypatch.setenv("GOOGLE_GEMINI_API_KEY", "fake-test-key")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.setenv("USE_OLLAMA", "false")
+    mm = ModelManager(gguf_path=None, strict_llm=True)
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {"text": "raciocínio interno...", "thought": True},
+                        {"text": '{"ok": true}'},
+                    ]
+                }
+            }
+        ],
+        "usageMetadata": {"promptTokenCount": 312, "candidatesTokenCount": 48},
+    }
+
+    with patch("app.models.model_manager.requests.post", return_value=mock_resp) as mock_post:
+        result = mm.generate_with_usage("Retorne JSON de teste", max_tokens=150)
+
+    assert result["text"] == '{"ok": true}'
+    assert result["tokens_in"] == 312
+    assert result["tokens_out"] == 48
+    assert result["total_tokens"] == 360
+    assert result["backend"] == "gemini/gemini-3.5-flash-lite"
+    called_headers = mock_post.call_args.kwargs.get("headers", {})
+    assert called_headers.get("x-goog-api-key") == "fake-test-key"
+    assert "fake-test-key" not in mock_post.call_args.args[0]
+
+
+def test_pipeline_force_extractive_separates_counters(sample_pdf_path, tmp_path):
+    """Modo force_extractive registra llm_calls_succeeded=0 e execution_mode=extractive_offline."""
+    pipeline = EducomRAGPipeline(persist_dir=str(tmp_path / "chroma_extractive"))
+    pim_doc = pipeline.run(
+        pdf_path=sample_pdf_path,
+        domain_name="Teste Offline",
+        force_extractive=True,
+    )
+    meta = pim_doc.metadata
+    assert meta.execution_mode == "extractive_offline"
+    assert meta.llm_backend == "sintetizador_extrativo_offline"
+    assert meta.token_usage["llm_calls_succeeded"] == 0
+    assert meta.token_usage["extractive_fallback_calls"] > 0
+    assert meta.pipeline_config["chunk_size"] == 180
+    assert meta.pipeline_config["chunk_overlap"] == 40
+    assert meta.pipeline_config["min_similarity"] == 0.35

@@ -1,0 +1,35 @@
+{
+  "description": "Corpus didático experimental em materialpdf/ (capítulos introdutórios e conceituais selecionados)",
+  "documents": [
+    {
+      "path": "materialpdf/Arquitetura Limpa - O Guia do Artesão para Estrutura e Design de Software - Autor (Robert C. Martin).pdf",
+      "label": "Arquitetura Limpa (Caps. 1-2)",
+      "domain_name": "Arquitetura e Design de Software",
+      "page_range": [46, 63],
+      "max_modules": 4
+    },
+    {
+      "path": "materialpdf/HTML5 e CSS3 Domine a web do futuro (Lucas Mazza).pdf",
+      "label": "HTML5 e CSS3 (Caps. 1-2)",
+      "domain_name": "Desenvolvimento Web com HTML5 e CSS3",
+      "page_range": [9, 28],
+      "max_modules": 4
+    },
+    {
+      "path": "materialpdf/Kubernetes - Tudo sobre orquestração de contêineres - Autor (Casa do Código).pdf",
+      "label": "Kubernetes (Cap. 1 e Cap. 2)",
+      "domain_name": "Contêineres e Orquestração com Kubernetes",
+      "page_range": [18, 45],
+      "max_modules": 4
+    }
+  ],
+  "excluded": [
+    {
+      "file": "Guia Rápido de Rspec.pdf",
+      "path": "materialpdf/Guia Rápido de Rspec.pdf",
+      "total_pages": 107,
+      "extractable_chars": 0,
+      "reason": "PDF composto exclusivamente por páginas rasterizadas em imagem (0 caracteres digitais extraíveis) e motor OCR Tesseract ausente no ambiente."
+    }
+  ]
+}

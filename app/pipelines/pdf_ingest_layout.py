@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError
@@ -29,6 +30,28 @@ def extract_images_from_page(page, out_dir: str, prefix: str):
     return images
 
 
+def _normalize_hf_text(text: str) -> str:
+    """Normaliza cabeçalhos/rodapés removendo números de página variáveis."""
+    no_digits = re.sub(r'\b\d+\b', '', (text or '').strip())
+    return re.sub(r'\s+', ' ', no_digits).strip().lower()
+
+
+def _is_running_hf_line(text: str, top_y: Optional[float] = None) -> bool:
+    """Identifica numeração isolada de página ou cabeçalho corrente com paginação."""
+    t = re.sub(r'\s+', ' ', (text or '').strip())
+    if not t:
+        return True
+    if re.match(r'^(?:p[áa]gina\s+)?\d{1,4}$', t, re.IGNORECASE):
+        return True
+    if (top_y is None or top_y < 85) and re.match(
+        r'^(?:Cap[íi]tulo|Cap\.|Se[çc][ãa]o|Ap[êe]ndice|Refer[êe]ncias)\b.+\s+\d{1,4}\s*$',
+        t,
+        re.IGNORECASE,
+    ):
+        return True
+    return False
+
+
 def detect_header_footer_from_blocks(pages_blocks: List[List[Dict]], threshold: float = 0.6):
     """Detect header/footer candidate lines based on spatial positions (top/bottom blocks across pages).
     pages_blocks: list of list of block dicts per page (each block has 'text' and 'bbox' with top coordinate)
@@ -38,31 +61,52 @@ def detect_header_footer_from_blocks(pages_blocks: List[List[Dict]], threshold: 
 
     header_candidates = []
     footer_candidates = []
+    header_norms = []
+    footer_norms = []
     for blocks in pages_blocks:
         if not blocks:
             continue
         # find block with minimal top (closest to top of page)
-        top_block = min(blocks, key=lambda b: (b.get('bbox') and b['bbox'][1]) or float('inf'))
+        top_block = min(blocks, key=lambda b: (b.get('bbox') and b['bbox'][1]) or b.get('top', float('inf')))
         # find block with maximal top (closest to bottom)
-        bottom_block = max(blocks, key=lambda b: (b.get('bbox') and b['bbox'][1]) or float('-inf'))
+        bottom_block = max(blocks, key=lambda b: (b.get('bbox') and b['bbox'][1]) or b.get('top', float('-inf')))
         if top_block and top_block.get('text'):
-            header_candidates.append(top_block['text'].strip())
+            t_txt = top_block['text'].strip()
+            header_candidates.append(t_txt)
+            nt = _normalize_hf_text(t_txt)
+            if nt:
+                header_norms.append(nt)
         if bottom_block and bottom_block.get('text'):
-            footer_candidates.append(bottom_block['text'].strip())
+            b_txt = bottom_block['text'].strip()
+            footer_candidates.append(b_txt)
+            nb = _normalize_hf_text(b_txt)
+            if nb:
+                footer_norms.append(nb)
 
     top_cnt = Counter([t for t in header_candidates if t])
     bottom_cnt = Counter([b for b in footer_candidates if b])
+    top_norm_cnt = Counter(header_norms)
+    bot_norm_cnt = Counter(footer_norms)
 
     n = max(1, len(pages_blocks))
     header_lines = set([k for k, v in top_cnt.items() if v / n >= threshold])
     footer_lines = set([k for k, v in bottom_cnt.items() if v / n >= threshold])
+
+    norm_headers = {k for k, v in top_norm_cnt.items() if v / n >= threshold and len(k) >= 4}
+    norm_footers = {k for k, v in bot_norm_cnt.items() if v / n >= threshold and len(k) >= 4}
+    for cand in header_candidates:
+        if _normalize_hf_text(cand) in norm_headers:
+            header_lines.add(cand)
+    for cand in footer_candidates:
+        if _normalize_hf_text(cand) in norm_footers:
+            footer_lines.add(cand)
 
     # token-level detection: find tokens (words) that appear in bottom candidates across pages
     token_counts = Counter()
     for b in footer_candidates:
         if not b:
             continue
-        tokens = [t for t in b.replace(':',' ').split() if len(t) > 1]
+        tokens = [t for t in b.replace(':', ' ').split() if len(t) > 1]
         # count unique tokens per page
         token_counts.update(set(tokens))
     for tok, cnt in token_counts.items():
@@ -247,9 +291,12 @@ def ingest_pdf_structured(
     os.makedirs(images_out, exist_ok=True)
     doc = {"document_id": os.path.basename(pdf_path), "pages": []}
 
-    # 1. Extração ultra-rápida via PyMuPDF (fitz) - 50x a 100x mais veloz para livros e documentos longos
+    # 1. Extração ultra-rápida via PyMuPDF - 50x a 100x mais veloz para livros e documentos longos
     try:
-        import fitz
+        try:
+            import pymupdf as fitz
+        except ImportError:
+            import fitz
         with fitz.open(pdf_path) as d_fitz:
             total_p = len(d_fitz)
             sp = max(1, start_page)
@@ -282,14 +329,24 @@ def ingest_pdf_structured(
             doc["detected_headers"] = list(headers)
             doc["detected_footers"] = list(footers)
 
+            norm_h = {_normalize_hf_text(h) for h in headers if len(_normalize_hf_text(h)) >= 4}
+            norm_f = {_normalize_hf_text(f) for f in footers if len(_normalize_hf_text(f)) >= 4}
             for p in doc["pages"]:
                 if p["blocks"]:
                     top_idx = min(range(len(p['blocks'])), key=lambda idx: (p['blocks'][idx].get('bbox') and p['blocks'][idx]['bbox'][1]) or float('inf'))
                     bot_idx = max(range(len(p['blocks'])), key=lambda idx: (p['blocks'][idx].get('bbox') and p['blocks'][idx]['bbox'][1]) or float('-inf'))
-                    if p['blocks'][top_idx]['text'].strip() in headers:
-                        p['blocks'][top_idx]['type'] = 'header'
-                    if p['blocks'][bot_idx]['text'].strip() in footers:
-                        p['blocks'][bot_idx]['type'] = 'footer'
+                    for idx, blk in enumerate(p['blocks']):
+                        txt = blk['text'].strip()
+                        top_y = blk['bbox'][1] if blk.get('bbox') else None
+                        n_txt = _normalize_hf_text(txt)
+                        if (
+                            txt in headers
+                            or (idx == top_idx and (n_txt in norm_h or _is_running_hf_line(txt, top_y)))
+                            or (top_y is not None and top_y < 75 and _is_running_hf_line(txt, top_y))
+                        ):
+                            blk['type'] = 'header'
+                        elif txt in footers or (idx == bot_idx and (n_txt in norm_f or _is_running_hf_line(txt, None))):
+                            blk['type'] = 'footer'
 
             if any(len(p["blocks"]) > 0 for p in doc["pages"]):
                 return doc
@@ -337,14 +394,24 @@ def ingest_pdf_structured(
     doc["detected_footers"] = list(footers)
 
     # Marcar blocos de cabeçalho/rodapé
+    norm_h_pl = {_normalize_hf_text(h) for h in headers if len(_normalize_hf_text(h)) >= 4}
+    norm_f_pl = {_normalize_hf_text(f) for f in footers if len(_normalize_hf_text(f)) >= 4}
     for p in doc["pages"]:
         if p["blocks"]:
-            top_idx = min(range(len(p["blocks"])), key=lambda i: (p["blocks"][i].get("bbox") and p["blocks"][i]["bbox"][1]) or float("inf"))
-            bot_idx = max(range(len(p["blocks"])), key=lambda i: (p["blocks"][i].get("bbox") and p["blocks"][i]["bbox"][1]) or float("-inf"))
-            if p["blocks"][top_idx]["text"].strip() in headers:
-                p["blocks"][top_idx]["type"] = "header"
-            if p["blocks"][bot_idx]["text"].strip() in footers:
-                p["blocks"][bot_idx]["type"] = "footer"
+            top_idx = min(range(len(p["blocks"])), key=lambda i: (p["blocks"][i].get("bbox") and p["blocks"][i]["bbox"][1]) or p["blocks"][i].get("top", float("inf")))
+            bot_idx = max(range(len(p["blocks"])), key=lambda i: (p["blocks"][i].get("bbox") and p["blocks"][i]["bbox"][1]) or p["blocks"][i].get("top", float("-inf")))
+            for idx, blk in enumerate(p["blocks"]):
+                txt = blk["text"].strip()
+                top_y = blk["bbox"][1] if blk.get("bbox") else blk.get("top")
+                n_txt = _normalize_hf_text(txt)
+                if (
+                    txt in headers
+                    or (idx == top_idx and (n_txt in norm_h_pl or _is_running_hf_line(txt, top_y)))
+                    or (top_y is not None and top_y < 75 and _is_running_hf_line(txt, top_y))
+                ):
+                    blk["type"] = "header"
+                elif txt in footers or (idx == bot_idx and (n_txt in norm_f_pl or _is_running_hf_line(txt, None))):
+                    blk["type"] = "footer"
 
     print(f"[Ingest] Extração concluída: {len(doc['pages'])} páginas processadas.")
     return doc

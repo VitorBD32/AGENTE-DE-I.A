@@ -315,6 +315,54 @@ def truncate_text(text: str, max_chars: int = 2000) -> str:
         return text
     return text[:max_chars].rsplit(' ', 1)[0] + '...'  # cut at word boundary
 
+def is_running_header_or_footer(text: str) -> bool:
+    """Detecta numeração isolada de página ou cabeçalho corrente com paginação/marca editorial."""
+    t = re.sub(r'\s+', ' ', (text or '').strip())
+    if not t:
+        return True
+    if re.match(r'^(?:p[áa]gina\s+)?\d{1,4}$', t, re.IGNORECASE):
+        return True
+    if re.match(
+        r'^(?:Cap[íi]tulo|Cap\.|Se[çc][ãa]o|Ap[êe]ndice|Refer[êe]ncias)\b.+\s+\d{1,4}\s*$',
+        t,
+        re.IGNORECASE,
+    ):
+        return True
+    if len(t) < 120 and re.search(r'(?i)(?:^casa do c[óo]digo\b|\bcasa do c[óo]digo$)', t):
+        return True
+    return False
+
+
+def is_caption_or_source(text: str) -> bool:
+    """Detecta legendas de figuras/tabelas/quadros/códigos (com ou sem numeração decimal) e linhas de fonte."""
+    t = re.sub(r'\s+', ' ', (text or '').strip())
+    if not t:
+        return False
+    if re.match(
+        r'^[\[\(\s]*(?:Figura|Tabela|Quadro|C[óo]digo|Gr[áa]fico|Ilustra[çc][ãa]o)\s*'
+        r'(?:\d+(?:\.\d+)?[a-z]?\s*(?:[:\-–.]|\s+[A-ZÁÉÍÓÚÂÊÔÃÕ])|\s*[:\-–.])',
+        t,
+        re.IGNORECASE,
+    ):
+        return True
+    if re.match(r'^Fonte\s*:', t, re.IGNORECASE):
+        return True
+    return False
+
+
+def _filter_noise_lines(text: str) -> str:
+    """Remove linhas de cabeçalho corrente e legendas antes da extração conceitual."""
+    kept = []
+    for raw_line in (text or '').splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if is_running_header_or_footer(line) or is_caption_or_source(line):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
 def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
     """Segment blocks (from ingest_pdf_structured) into logical topic sections.
 
@@ -330,11 +378,18 @@ def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
     for p in pages_blocks:
         page_num = p.get('page_number')
         for b in p.get('blocks', []):
+            if b.get('type') in ('header', 'footer'):
+                continue
             text = b.get('text', '').strip()
             if not text:
                 continue
+            if is_running_header_or_footer(text) or is_caption_or_source(text):
+                continue
 
             text = normalize_extracted_text(clean_ocr_text(text))
+            if is_running_header_or_footer(text) or is_caption_or_source(text):
+                continue
+
             is_heading = (b.get('type') == 'heading' or
                           detect_heading_heuristic(text, b.get('fontsize', 0)))
 
@@ -376,8 +431,13 @@ def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
         all_blocks = []
         for p in pages_blocks:
             for b in p.get('blocks', []):
-                txt = clean_ocr_text(b.get('text', '').strip())
-                if txt:
+                if b.get('type') in ('header', 'footer'):
+                    continue
+                raw_txt = b.get('text', '').strip()
+                if not raw_txt or is_running_header_or_footer(raw_txt) or is_caption_or_source(raw_txt):
+                    continue
+                txt = clean_ocr_text(raw_txt)
+                if txt and not is_running_header_or_footer(txt) and not is_caption_or_source(txt):
                     all_blocks.append((txt, p.get('page_number')))
 
         sections = []
@@ -410,6 +470,8 @@ def segment_text_from_blocks(pages_blocks: List[dict]) -> List[dict]:
 def detect_heading_heuristic(text: str, fontsize: float) -> bool:
     """Heuristic to detect headings based on text patterns and font size."""
     text = text.strip()
+    if is_running_header_or_footer(text) or is_caption_or_source(text):
+        return False
 
     # Font size heuristic (assuming normal text is ~10-12pt, headings larger)
     if fontsize and fontsize >= 14:
@@ -526,6 +588,7 @@ def segment_text(text: str) -> List[dict]:
 
 def extract_concepts_fast(section_text: str, top_k: int = 5) -> List[str]:
     """Extract key technical concepts, prioritizing multi-word domain phrases."""
+    section_text = _filter_noise_lines(section_text) or section_text
     stopwords = set([
         "a","o","e","de","do","da","dos","das","em","no","na","para","com","sem","por","sobre","entre","mais","como","que","uma","um","uns","umas","isso","esse","essa","este","esta","estes","estas","ser","ter","ir","ver","dar","saber","querer","lhe","te","me","se","nos","lhes","vos","historicamente","segundo","conforme","assim","dessa","forma","deste","modo","parte","tipo","tipos",
         "capítulo","capitulo","seção","secao","figura","tabela","quadro","apresenta","fundamentos","exemplo","exemplos","texto","documento","autor","autores","página","pagina","artigo","estudo","análise","analise"
@@ -579,12 +642,16 @@ def extract_concepts(section_text: str, top_k: int = 5, fast: bool = False) -> L
         return extract_concepts_fast(section_text, top_k)
 
     try:
+        cleaned_source = _filter_noise_lines(section_text) or section_text
         # Truncate for performance
-        truncated_text = truncate_text(section_text, max_chars=2000)
+        truncated_text = truncate_text(cleaned_source, max_chars=2000)
 
         # Split into sentences (improved regex)
         sentences = re.split(r'(?<=[.!?])\s+', truncated_text)
-        sentences = [s.strip() for s in sentences if len(s.strip()) > 10]
+        sentences = [
+            s.strip() for s in sentences
+            if len(s.strip()) > 10 and not is_caption_or_source(s) and not is_running_header_or_footer(s)
+        ]
 
         if len(sentences) < 3:
             return extract_concepts_fast(section_text, top_k)

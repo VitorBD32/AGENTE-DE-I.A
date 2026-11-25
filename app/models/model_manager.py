@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import time
 import warnings
 from typing import Optional, Tuple, Any, Dict, List
 import requests
@@ -52,7 +53,7 @@ class ModelManager:
             or os.environ.get('GOOGLE_GEMINI_API_KEY')
             or os.environ.get('GOOGLE_API_KEY')
         )
-        self.gemini_model = os.environ.get('GEMINI_MODEL', 'gemini-1.5-flash')
+        self.gemini_model = os.environ.get('GEMINI_MODEL', 'gemini-3.5-flash-lite')
         self._backend = None
         self._active_backend = "none"
         self.llm = None
@@ -82,9 +83,20 @@ class ModelManager:
         except Exception:
             pass
 
-    def generate(self, prompt: str, max_tokens: int = 128, strict_llm: Optional[bool] = None) -> str:
+    def generate(
+        self,
+        prompt: str,
+        max_tokens: int = 128,
+        strict_llm: Optional[bool] = None,
+        force_extractive: bool = False,
+    ) -> str:
         """Geração de texto e registro automático do uso de tokens."""
-        text, _, _ = self._generate_internal(prompt, max_tokens, strict_llm=strict_llm)
+        text, _, _ = self._generate_internal(
+            prompt,
+            max_tokens,
+            strict_llm=strict_llm,
+            force_extractive=force_extractive,
+        )
         return text
 
     def generate_with_usage(
@@ -92,9 +104,15 @@ class ModelManager:
         prompt: str,
         max_tokens: int = 128,
         strict_llm: Optional[bool] = None,
+        force_extractive: bool = False,
     ) -> dict:
         """Retorna {text, tokens_in, tokens_out, total_tokens, backend}."""
-        text, tokens_in, tokens_out = self._generate_internal(prompt, max_tokens, strict_llm=strict_llm)
+        text, tokens_in, tokens_out = self._generate_internal(
+            prompt,
+            max_tokens,
+            strict_llm=strict_llm,
+            force_extractive=force_extractive,
+        )
         return {
             "text": text,
             "tokens_in": tokens_in,
@@ -103,91 +121,180 @@ class ModelManager:
             "backend": self._active_backend,
         }
 
+    def _call_gemini_rest(
+        self,
+        prompt: str,
+        api_key: str,
+        max_tokens: int,
+    ) -> Optional[Tuple[str, int, int]]:
+        """Chama a API REST v1beta do Google Gemini retornando (texto, tokens_in, tokens_out)."""
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.gemini_model}:generateContent"
+        headers = {
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+        }
+        is_json_prompt = "json" in prompt.lower()
+        gen_cfg: Dict[str, Any] = {
+            "temperature": 0.2,
+            "maxOutputTokens": max(max_tokens, 2048 if is_json_prompt else 1024),
+        }
+        if self.gemini_model.startswith("gemini-2.5"):
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+        if is_json_prompt:
+            gen_cfg["responseMimeType"] = "application/json"
+
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": gen_cfg,
+        }
+        backoffs = (3.0, 8.0, 15.0)
+
+        for attempt in range(4):
+            try:
+                resp = requests.post(url, headers=headers, json=payload, timeout=60)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    candidates = data.get("candidates") or []
+                    text_parts: List[str] = []
+                    if candidates and isinstance(candidates[0], dict):
+                        content = candidates[0].get("content") or {}
+                        for part in content.get("parts") or []:
+                            if isinstance(part, dict) and part.get("text") and not part.get("thought"):
+                                text_parts.append(str(part["text"]))
+                    text = "".join(text_parts).strip()
+                    if not text:
+                        logger.warning(
+                            "Gemini (%s) retornou resposta vazia.", self.gemini_model
+                        )
+                        return None
+                    usage = data.get("usageMetadata") or {}
+                    t_in = int(usage.get("promptTokenCount") or _estimate_tokens(prompt))
+                    t_out = int(usage.get("candidatesTokenCount") or _estimate_tokens(text))
+                    return text, t_in, t_out
+
+                if resp.status_code in (429, 500, 503) and attempt < 3:
+                    logger.warning(
+                        "Gemini (%s) retornou HTTP %s (tentativa %d/4); aguardando backoff.",
+                        self.gemini_model,
+                        resp.status_code,
+                        attempt + 1,
+                    )
+                    time.sleep(backoffs[attempt])
+                    continue
+
+                err_msg = ""
+                try:
+                    err_msg = str((resp.json().get("error") or {}).get("message", ""))[:200]
+                except Exception:
+                    err_msg = f"HTTP {resp.status_code}"
+                logger.warning(
+                    "Falha na chamada Google Gemini (%s): HTTP %s - %s",
+                    self.gemini_model,
+                    resp.status_code,
+                    err_msg,
+                )
+                return None
+            except requests.RequestException as exc:
+                if attempt < 3:
+                    logger.warning(
+                        "Erro de rede na chamada Gemini (%s), tentativa %d/4: %s",
+                        self.gemini_model,
+                        attempt + 1,
+                        type(exc).__name__,
+                    )
+                    time.sleep(backoffs[attempt])
+                    continue
+                logger.warning(
+                    "Falha de rede persistente na chamada Google Gemini (%s): %s",
+                    self.gemini_model,
+                    type(exc).__name__,
+                )
+                return None
+        return None
+
     def _generate_internal(
         self,
         prompt: str,
         max_tokens: int,
         strict_llm: Optional[bool] = None,
+        force_extractive: bool = False,
     ) -> Tuple[str, int, int]:
         tokens_in = _estimate_tokens(prompt)
         enforce_strict = self.strict_llm if strict_llm is None else strict_llm
 
-        # 1. Google Gemini API (se configurado com API Key)
-        active_gemini_key = (
-            self.gemini_api_key
-            or os.environ.get('GEMINI_API_KEY')
-            or os.environ.get('GOOGLE_GEMINI_API_KEY')
-            or os.environ.get('GOOGLE_API_KEY')
-        )
-        if active_gemini_key:
-            try:
-                import google.generativeai as genai
-                genai.configure(api_key=active_gemini_key)
-                model = genai.GenerativeModel(self.gemini_model)
-                resp = model.generate_content(prompt)
-                if resp and hasattr(resp, 'text') and resp.text:
-                    text = resp.text.strip()
-                    t_out = _estimate_tokens(text)
+        if not force_extractive:
+            # 1. Google Gemini API (via REST v1beta sem expor chave na URL)
+            active_gemini_key = (
+                self.gemini_api_key
+                or os.environ.get('GEMINI_API_KEY')
+                or os.environ.get('GOOGLE_GEMINI_API_KEY')
+                or os.environ.get('GOOGLE_API_KEY')
+            )
+            if active_gemini_key:
+                gemini_res = self._call_gemini_rest(prompt, active_gemini_key.strip(), max_tokens)
+                if gemini_res is not None:
+                    text, t_in, t_out = gemini_res
                     self._active_backend = f"gemini/{self.gemini_model}"
-                    self._record(self._active_backend, tokens_in, t_out)
-                    return text, tokens_in, t_out
-            except Exception as exc:
-                logger.warning("Falha na chamada Google Gemini (%s): %s", self.gemini_model, exc)
-
-        # 2. Ollama
-        if self.use_ollama:
-            try:
-                resp = requests.post(
-                    self.ollama_url,
-                    json={
-                        'model': self.ollama_model,
-                        'prompt': prompt,
-                        'stream': False,
-                        'options': {'num_predict': max_tokens, 'temperature': 0.7},
-                    },
-                    timeout=min(self.ollama_timeout, 20),
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    text = str(data.get('response', '')).strip()
-                    t_in = int(data.get('prompt_eval_count', tokens_in))
-                    t_out = int(data.get('eval_count', _estimate_tokens(text)))
-                    self._active_backend = f"ollama/{self.ollama_model}"
                     self._record(self._active_backend, t_in, t_out)
                     return text, t_in, t_out
-                logger.warning("Ollama retornou HTTP %s para modelo '%s'.", resp.status_code, self.ollama_model)
-            except Exception as exc:
-                logger.warning("Falha na chamada Ollama (%s): %s", self.ollama_url, exc)
 
-        # 3. llama_cpp
-        if self._backend == 'llama_cpp' and self.llm:
-            try:
-                cap_max = min(max_tokens, 256)
-                tokens = self.llm.tokenize(prompt.encode('utf-8'))
-                t_in = len(tokens)
-                out_tokens = []
-                for t in self.llm.generate(tokens, temp=0.2, top_p=0.95):
-                    out_tokens.append(t)
-                    if len(out_tokens) >= cap_max:
-                        break
-                t_out = len(out_tokens)
-                text_bytes = self.llm.detokenize(out_tokens)
-                text = (text_bytes.decode('utf-8', errors='replace')
-                        if isinstance(text_bytes, (bytes, bytearray))
-                        else str(text_bytes)).strip()
-                self._active_backend = 'llama_cpp'
-                self._record('llama_cpp', t_in, t_out)
-                return text, t_in, t_out
-            except Exception as exc:
-                logger.warning("Falha na inferência local llama_cpp: %s", exc)
+            # 2. Ollama
+            if self.use_ollama:
+                try:
+                    resp = requests.post(
+                        self.ollama_url,
+                        json={
+                            'model': self.ollama_model,
+                            'prompt': prompt,
+                            'stream': False,
+                            'options': {'num_predict': max_tokens, 'temperature': 0.7},
+                        },
+                        timeout=min(self.ollama_timeout, 20),
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        text = str(data.get('response', '')).strip()
+                        t_in = int(data.get('prompt_eval_count', tokens_in))
+                        t_out = int(data.get('eval_count', _estimate_tokens(text)))
+                        self._active_backend = f"ollama/{self.ollama_model}"
+                        self._record(self._active_backend, t_in, t_out)
+                        return text, t_in, t_out
+                    logger.warning("Ollama retornou HTTP %s para modelo '%s'.", resp.status_code, self.ollama_model)
+                except Exception as exc:
+                    logger.warning("Falha na chamada Ollama (%s): %s", self.ollama_url, exc)
 
-        if enforce_strict:
-            raise RuntimeError(
-                "Nenhum provedor LLM ativo respondeu (Gemini/Ollama/llama_cpp) e strict_llm=True está habilitado."
-            )
+            # 3. llama_cpp
+            if self._backend == 'llama_cpp' and self.llm:
+                try:
+                    cap_max = min(max_tokens, 256)
+                    tokens = self.llm.tokenize(prompt.encode('utf-8'))
+                    t_in = len(tokens)
+                    out_tokens = []
+                    for t in self.llm.generate(tokens, temp=0.2, top_p=0.95):
+                        out_tokens.append(t)
+                        if len(out_tokens) >= cap_max:
+                            break
+                    t_out = len(out_tokens)
+                    text_bytes = self.llm.detokenize(out_tokens)
+                    text = (text_bytes.decode('utf-8', errors='replace')
+                            if isinstance(text_bytes, (bytes, bytearray))
+                            else str(text_bytes)).strip()
+                    self._active_backend = 'llama_cpp'
+                    self._record('llama_cpp', t_in, t_out)
+                    return text, t_in, t_out
+                except Exception as exc:
+                    logger.warning("Falha na inferência local llama_cpp: %s", exc)
+
+            if enforce_strict:
+                raise RuntimeError(
+                    "Nenhum provedor LLM ativo respondeu (Gemini/Ollama/llama_cpp) e strict_llm=True está habilitado."
+                )
 
         # 4. Sintetizador Didático e Fallback Heurístico Estruturado
-        logger.warning("Nenhum provedor LLM ativo respondeu; utilizando sintetizador_extrativo_offline.")
+        if force_extractive:
+            logger.info("Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.")
+        else:
+            logger.warning("Nenhum provedor LLM ativo respondeu; utilizando sintetizador_extrativo_offline.")
         self._active_backend = 'sintetizador_extrativo_offline'
         fallback_text = self._heuristic_fallback(prompt)
         t_out = _estimate_tokens(fallback_text)

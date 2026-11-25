@@ -310,11 +310,13 @@ class EducomMetadata(BaseModel):
     """Metadados de rastreabilidade, tokens e cobertura vetorial RAG."""
     structured: bool = True
     llm_backend: str = "unknown"
+    execution_mode: str = "unknown"
     embedding_model: str = "all-MiniLM-L6-v2"
     token_usage: Dict[str, Any] = Field(default_factory=lambda: {"total_tokens": 0, "llm_calls": 0})
     rag_chunks_created: int = 0
     source_file: Optional[str] = None
     processing_date: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    pipeline_config: Dict[str, Any] = Field(default_factory=dict)
     audit_stats: Dict[str, Any] = Field(default_factory=lambda: {
         "total_quizzes_generated": 0,
         "llm_quizzes_evaluated": 0,

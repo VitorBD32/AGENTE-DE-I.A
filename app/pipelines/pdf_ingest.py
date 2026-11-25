@@ -132,7 +132,7 @@ def clean_ocr_text(text: str) -> str:
     # 2. Estruturar legendas e referências a Figuras, Tabelas e Quadros no contexto
     # a) Legendas completas com separador (ex: "Figura 8 – Gráfico da função" -> "\n[Figura 8: Gráfico da função]\n")
     text = re.sub(
-        r'(?i)\b(Figura|Tabela|Quadro)\s+(\d+[a-z]?)\s*[:–-]\s*([^\n\d\.\,]+?)(?=\s+\d+\.\d+|\n|\.|$)',
+        r'(?i)(?<!\[)\b(Figura|Tabela|Quadro)\s+(\d+[a-z]?)\s*[:–-]\s*([^\n\d\.\,\]]+?)(?=\s+\d+\.\d+|\n|\.|$)',
         r'\n[\1 \2: \3]\n',
         text
     )
