@@ -1,0 +1,522 @@
+{
+  "metadata": {
+    "structured": true,
+    "llm_backend": "sintetizador_extrativo_offline",
+    "execution_mode": "extractive_offline",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "token_usage": {
+      "tokens_in": 8206,
+      "tokens_out": 1601,
+      "total_tokens": 9807,
+      "llm_calls": 16,
+      "llm_calls_succeeded": 0,
+      "extractive_fallback_calls": 16
+    },
+    "rag_chunks_created": 6,
+    "source_file": "D:\\CIENCIAS_DA_COMPUTACAO\\AGENTE-DE-I.A\\materialpdf\\Kubernetes - Tudo sobre orquestração de contêineres - Autor (Casa do Código).pdf",
+    "processing_date": "2026-11-19T20:57:54.298630+00:00",
+    "pipeline_config": {
+      "chunk_size": 180,
+      "chunk_overlap": 40,
+      "min_similarity": 0.35,
+      "top_k_concept": 4,
+      "top_k_module": 6,
+      "strict_llm": false,
+      "force_extractive": true,
+      "git_commit": "6d9fc44"
+    },
+    "audit_stats": {
+      "total_quizzes_generated": 4,
+      "llm_quizzes_evaluated": 0,
+      "exact_quote_matches": 0,
+      "rejected_ungrounded_quizzes": 0,
+      "extractive_fallback_quizzes": 4,
+      "quote_exact_match_rate": 0.0,
+      "structural_pydantic_valid": true,
+      "structural_pydantic_compliance": "100%"
+    }
+  },
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Contêineres e Orquestração com Kubernetes"
+    },
+    "modules": [
+      {
+        "id": "sec_0",
+        "title": "CAPÍTULO 1",
+        "summary": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver. Desta forma vamos entender um pouco mais sobre as motivações, os prós e os contras de cada decisão tomada à medida que formos passando pelas situações.",
+        "page_range": [
+          18,
+          18
+        ],
+        "concepts": [
+          {
+            "id": "c_0",
+            "name": "Container Corp",
+            "description": "Uma empresa chamada Container Corp fechou um projeto conosco.",
+            "ground_quote": "Uma empresa chamada Container Corp fechou um projeto conosco.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_1",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          },
+          {
+            "id": "c_1",
+            "name": "Possamos entender",
+            "description": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+            "ground_quote": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_0_chunk_0"
+            ]
+          },
+          {
+            "id": "c_2",
+            "name": "Melhor todos",
+            "description": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+            "ground_quote": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_0_chunk_0"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_1",
+        "title": "2 1 INTRODUÇÃO",
+        "summary": "com o presidente da Container Corp. Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o problema atual (que ainda não sabemos qual é).",
+        "page_range": [
+          18,
+          19
+        ],
+        "concepts": [
+          {
+            "id": "c_3",
+            "name": "Container Corp",
+            "description": "com o presidente da Container Corp.",
+            "ground_quote": "com o presidente da Container Corp.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_1",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          },
+          {
+            "id": "c_4",
+            "name": "Precisamos desta",
+            "description": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o",
+            "ground_quote": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_1",
+              "doc_b64e29827908_p18_45_sec_0_chunk_0"
+            ]
+          },
+          {
+            "id": "c_5",
+            "name": "Poder resolver",
+            "description": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o",
+            "ground_quote": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para",
+            "source_chunk_ids": []
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_2",
+        "title": "1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 3",
+        "summary": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar. O diagrama a seguir apresenta esta arquitetura visualmente:\n\nIsto, segundo o diretor de tecnologia, era o que supria todas as necessidades da empresa naquele momento.",
+        "page_range": [
+          19,
+          20
+        ],
+        "concepts": [
+          {
+            "id": "c_6",
+            "name": "Virtual Private Servers",
+            "description": "Tudo isto estava hospedado em uma empresa que vendia os chamados VPS (Virtual Private Servers), que nada mais eram do que máquinas muito robustas que continham separações lógicas que eram possíveis através de virtualização.",
+            "ground_quote": "Tudo isto estava hospedado em uma empresa que vendia os chamados VPS (Virtual Private Servers), que nada mais eram do que máquinas muito robustas que continham separações lógicas que eram possíveis através de",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_3_chunk_4",
+              "doc_b64e29827908_p18_45_sec_3_chunk_5"
+            ]
+          },
+          {
+            "id": "c_7",
+            "name": "Site utilizando",
+            "description": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+            "ground_quote": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          },
+          {
+            "id": "c_8",
+            "name": "Seus respectivos",
+            "description": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+            "ground_quote": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_2_chunk_3"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_3",
+        "title": "O QUE É VIRTUALIZAÇÃO?",
+        "summary": "A técnica de virtualização é muito utilizada ainda hoje. Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+        "page_range": [
+          21,
+          22
+        ],
+        "concepts": [
+          {
+            "id": "c_9",
+            "name": "Container Corp",
+            "description": "Com o crescimento do número de clientes e a quantidade de pedidos só aumentando, por volta de 2004, a Container Corp se viu obrigada a melhorar a sua infraestrutura para poder suportar toda a demanda que ela estava recebendo, a máquina VPS",
+            "ground_quote": "Com o crescimento do número de clientes e a quantidade de pedidos só aumentando, por volta de 2004, a Container Corp se viu obrigada a melhorar a sua infraestrutura para poder suportar toda a demanda que ela estava",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_1",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          },
+          {
+            "id": "c_10",
+            "name": "CONHECENDO OS",
+            "description": "1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 5",
+            "ground_quote": "1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 5",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_3_chunk_4"
+            ]
+          },
+          {
+            "id": "c_11",
+            "name": "Muito utilizada",
+            "description": "A técnica de virtualização é muito utilizada ainda hoje.",
+            "ground_quote": "A técnica de virtualização é muito utilizada ainda hoje.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_3_chunk_4",
+              "doc_b64e29827908_p18_45_sec_0_chunk_0",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      }
+    ],
+    "relationships": [
+      {
+        "source": "c_1",
+        "target": "c_2",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_2",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos "
+      },
+      {
+        "source": "c_0",
+        "target": "c_3",
+        "source_concept_id": "c_0",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Uma empresa chamada Container Corp fechou um projeto conosco."
+      },
+      {
+        "source": "c_3",
+        "target": "c_9",
+        "source_concept_id": "c_3",
+        "target_concept_id": "c_9",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Uma empresa chamada Container Corp fechou um projeto conosco."
+      },
+      {
+        "source": "c_4",
+        "target": "c_5",
+        "source_concept_id": "c_4",
+        "target_concept_id": "c_5",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, a"
+      },
+      {
+        "source": "c_7",
+        "target": "c_8",
+        "source_concept_id": "c_7",
+        "target_concept_id": "c_8",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Então todos os clientes\n\nacessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisav"
+      }
+    ]
+  },
+  "instructional_model": {
+    "domain_id": "d_01",
+    "modules": [],
+    "quizzes": [
+      {
+        "id": "quiz_sec_0_0",
+        "module_id": "sec_0",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_0, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos l...",
+          "B) O texto refuta completamente essa afirmação.",
+          "C) Trata-se de uma hipótese não mencionada no material analisado.",
+          "D) Informação secundária sem respaldo no conteúdo didático."
+        ],
+        "correct_answer": "A",
+        "justification": "Baseia-se diretamente no documento: \"Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.\"",
+        "ground_quote": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5"
+        ]
+      },
+      {
+        "id": "quiz_sec_1_0",
+        "module_id": "sec_1",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_1, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) Trata-se de uma hipótese não mencionada no material analisado.",
+          "B) com o presidente da Container Corp.",
+          "C) Informação secundária sem respaldo no conteúdo didático.",
+          "D) O documento apresenta conclusão oposta ao trecho citado."
+        ],
+        "correct_answer": "B",
+        "justification": "Baseia-se diretamente no documento: \"com o presidente da Container Corp.\"",
+        "ground_quote": "com o presidente da Container Corp.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4"
+        ]
+      },
+      {
+        "id": "quiz_sec_2_0",
+        "module_id": "sec_2",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_2, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) O documento apresenta conclusão oposta ao trecho citado.",
+          "B) Informação secundária sem respaldo no conteúdo didático.",
+          "C) acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de ...",
+          "D) O texto refuta completamente essa afirmação."
+        ],
+        "correct_answer": "C",
+        "justification": "Baseia-se diretamente no documento: \"acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.\"",
+        "ground_quote": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "quiz_sec_3_0",
+        "module_id": "sec_3",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_3, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) O texto refuta completamente essa afirmação.",
+          "B) O documento apresenta conclusão oposta ao trecho citado.",
+          "C) Trata-se de uma hipótese não mencionada no material analisado.",
+          "D) A técnica de virtualização é muito utilizada ainda hoje."
+        ],
+        "correct_answer": "D",
+        "justification": "Baseia-se diretamente no documento: \"A técnica de virtualização é muito utilizada ainda hoje.\"",
+        "ground_quote": "A técnica de virtualização é muito utilizada ainda hoje.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_1_chunk_1"
+        ]
+      }
+    ],
+    "cdt_cards": [
+      {
+        "id": "card_c_0",
+        "concept_id": "c_0",
+        "category": "concept",
+        "title": "Conceito: Container Corp",
+        "content": "[2 1 INTRODUÇÃO] com o presidente da Container Corp.",
+        "explanatory": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o problem",
+        "exploratory": "Como o conceito Container Corp se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Uma empresa chamada Container Corp fechou um projeto conosco.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_1",
+        "concept_id": "c_1",
+        "category": "concept",
+        "title": "Conceito: Possamos entender",
+        "content": "[CAPÍTULO 1] Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+        "explanatory": "Desta forma vamos entender um pouco mais sobre as motivações, os prós e os contras de cada decisão tomada à medida que formos passando pelas situações.",
+        "exploratory": "Como o conceito Possamos entender se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_2",
+        "concept_id": "c_2",
+        "category": "concept",
+        "title": "Conceito: Melhor todos",
+        "content": "[CAPÍTULO 1] Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+        "explanatory": "Desta forma vamos entender um pouco mais sobre as motivações, os prós e os contras de cada decisão tomada à medida que formos passando pelas situações.",
+        "exploratory": "Como o conceito Melhor todos se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_3",
+        "concept_id": "c_3",
+        "category": "concept",
+        "title": "Conceito: Container Corp",
+        "content": "[2 1 INTRODUÇÃO] com o presidente da Container Corp.",
+        "explanatory": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o problem",
+        "exploratory": "Como o conceito Container Corp se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "com o presidente da Container Corp.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_4",
+        "concept_id": "c_4",
+        "category": "concept",
+        "title": "Conceito: Precisamos desta",
+        "content": "[2 1 INTRODUÇÃO] com o presidente da Container Corp.",
+        "explanatory": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o problem",
+        "exploratory": "Como o conceito Precisamos desta se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_5",
+        "concept_id": "c_5",
+        "category": "concept",
+        "title": "Conceito: Poder resolver",
+        "content": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o",
+        "explanatory": "Contextualização de Poder resolver segundo o texto.",
+        "exploratory": "Como o conceito Poder resolver se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para",
+        "source_chunk_ids": []
+      },
+      {
+        "id": "card_c_6",
+        "concept_id": "c_6",
+        "category": "concept",
+        "title": "Conceito: Virtual Private Servers",
+        "content": "[1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 3] acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lug",
+        "explanatory": "O diagrama a seguir apresenta esta arquitetura visualmente:\n\nIsto, segundo o diretor de tecnologia, era o que supria todas as necessidades da empresa naquele momento.",
+        "exploratory": "Como o conceito Virtual Private Servers se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Tudo isto estava hospedado em uma empresa que vendia os chamados VPS (Virtual Private Servers), que nada mais eram do que máquinas muito robustas que continham separações lógicas que eram possíveis através de",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5"
+        ]
+      },
+      {
+        "id": "card_c_7",
+        "concept_id": "c_7",
+        "category": "concept",
+        "title": "Conceito: Site utilizando",
+        "content": "[1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 3] acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lug",
+        "explanatory": "O diagrama a seguir apresenta esta arquitetura visualmente:\n\nIsto, segundo o diretor de tecnologia, era o que supria todas as necessidades da empresa naquele momento.",
+        "exploratory": "Como o conceito Site utilizando se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_8",
+        "concept_id": "c_8",
+        "category": "concept",
+        "title": "Conceito: Seus respectivos",
+        "content": "[1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 3] acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lug",
+        "explanatory": "O diagrama a seguir apresenta esta arquitetura visualmente:\n\nIsto, segundo o diretor de tecnologia, era o que supria todas as necessidades da empresa naquele momento.",
+        "exploratory": "Como o conceito Seus respectivos se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3"
+        ]
+      },
+      {
+        "id": "card_c_9",
+        "concept_id": "c_9",
+        "category": "concept",
+        "title": "Conceito: Container Corp",
+        "content": "[2 1 INTRODUÇÃO] com o presidente da Container Corp.",
+        "explanatory": "Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o problem",
+        "exploratory": "Como o conceito Container Corp se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Com o crescimento do número de clientes e a quantidade de pedidos só aumentando, por volta de 2004, a Container Corp se viu obrigada a melhorar a sua infraestrutura para poder suportar toda a demanda que ela estava",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_10",
+        "concept_id": "c_10",
+        "category": "concept",
+        "title": "Conceito: CONHECENDO OS",
+        "content": "[1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 3] acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lug",
+        "explanatory": "O diagrama a seguir apresenta esta arquitetura visualmente:\n\nIsto, segundo o diretor de tecnologia, era o que supria todas as necessidades da empresa naquele momento.",
+        "exploratory": "Como o conceito CONHECENDO OS se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 5",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4"
+        ]
+      },
+      {
+        "id": "card_c_11",
+        "concept_id": "c_11",
+        "category": "concept",
+        "title": "Conceito: Muito utilizada",
+        "content": "[O QUE É VIRTUALIZAÇÃO?] A técnica de virtualização é muito utilizada ainda hoje.",
+        "explanatory": "Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+        "exploratory": "Como o conceito Muito utilizada se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "A técnica de virtualização é muito utilizada ainda hoje.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      }
+    ]
+  }
+}

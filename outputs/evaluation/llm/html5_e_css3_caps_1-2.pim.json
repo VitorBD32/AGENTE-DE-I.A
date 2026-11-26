@@ -1,0 +1,338 @@
+{
+  "metadata": {
+    "structured": true,
+    "llm_backend": "gemini/gemini-3.5-flash-lite",
+    "execution_mode": "llm",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "token_usage": {
+      "tokens_in": 5977,
+      "tokens_out": 2069,
+      "total_tokens": 8046,
+      "llm_calls": 10,
+      "llm_calls_succeeded": 10,
+      "extractive_fallback_calls": 0
+    },
+    "rag_chunks_created": 32,
+    "source_file": "D:\\CIENCIAS_DA_COMPUTACAO\\AGENTE-DE-I.A\\materialpdf\\HTML5 e CSS3 Domine a web do futuro (Lucas Mazza).pdf",
+    "processing_date": "2026-11-19T20:56:22.233520+00:00",
+    "pipeline_config": {
+      "chunk_size": 180,
+      "chunk_overlap": 40,
+      "min_similarity": 0.35,
+      "top_k_concept": 4,
+      "top_k_module": 6,
+      "strict_llm": true,
+      "force_extractive": false,
+      "git_commit": "6d9fc44"
+    },
+    "audit_stats": {
+      "total_quizzes_generated": 2,
+      "llm_quizzes_evaluated": 2,
+      "exact_quote_matches": 2,
+      "rejected_ungrounded_quizzes": 0,
+      "extractive_fallback_quizzes": 0,
+      "quote_exact_match_rate": 1.0,
+      "structural_pydantic_valid": true,
+      "structural_pydantic_compliance": "100%"
+    }
+  },
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Desenvolvimento Web com HTML5 e CSS3"
+    },
+    "modules": [
+      {
+        "id": "sec_0",
+        "title": "Capítulo 1 O desenvolvimento web hoje",
+        "summary": "Talvez eu seja um otimista, mas acredito que nos encontramos em uma época revolucionária para o desenvolvimento web. A internet se proliferou pelo mundo graças aos avanços de banda larga e os diversos dispositivos capazes de navegar pela rede - celulares, tablets, televisões e videogames.",
+        "page_range": [
+          9,
+          15
+        ],
+        "concepts": [
+          {
+            "id": "c_0",
+            "name": "desenvolvimento front-end",
+            "description": "Termo usado para se referenciar a interface de uma aplicação.",
+            "ground_quote": "desenvolvimento front-end (um dos termos usados para se referenciar a interface de uma aplicação) para contribuir para o sucesso dos projetos que você estiver participando.",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_0_chunk_1",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_7",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_0",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_10"
+            ]
+          },
+          {
+            "id": "c_1",
+            "name": "HTML",
+            "description": "Tecnologia de desenvolvimento web utilizada junto com CSS.",
+            "ground_quote": "Por quê você deve aprender HTML e CSS",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_1_chunk_25",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_1"
+            ]
+          },
+          {
+            "id": "c_2",
+            "name": "CSS",
+            "description": "Tecnologia de desenvolvimento web escrita e executada dentro dos navegadores.",
+            "ground_quote": "Todo o HTML e o CSS que escrevemos ganha vida dentro dos navegadores utilizados por quem acessa nossas páginas e sites",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_0_chunk_9",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_20"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_1",
+        "title": "Capítulo 2 Os primeiros passos com o nosso site",
+        "summary": "Antes de mergulharmos de cabeça em técnicas especíﬁcas, propriedades de CSS combinações de tags e estilos, vamos praticar um pouco de front-end arroz com feijão para garantir que estamos prontos para os demais assuntos e que as bases de desenvolvimento web estejam bem claras para você. São Paulo, São Paulo\n\nQuando você mora bastante tempo em uma mesma cidade você sempre deﬁne uma lista de lugares ",
+        "page_range": [
+          15,
+          28
+        ],
+        "concepts": [
+          {
+            "id": "c_3",
+            "name": "HTML",
+            "description": "Linguagem e escrita de conteúdo para páginas web utilizando tags.",
+            "ground_quote": "Vamos começar pela parte mais importante da página, o conteúdo. Que no caso, são os 3 lugares que você não pode deixar de visitar em São Paulo.",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_1_chunk_25",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_1"
+            ]
+          },
+          {
+            "id": "c_4",
+            "name": "tag em",
+            "description": "Elemento HTML utilizado para indicar ênfase no texto.",
+            "ground_quote": "Uma delas é tag em, utilizada para indicar ênfase, que terá o seu texto exibido em itálico na página.",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_1_chunk_13"
+            ]
+          },
+          {
+            "id": "c_5",
+            "name": "tag a",
+            "description": "Elemento HTML derivado da palavra âncora usado para criar links de navegação.",
+            "ground_quote": "O outro elemento, é um link para se navegar aos resultados de busca do Twitter para o termo “Av. Paulista”, é criado pela tag a",
+            "source_chunk_ids": []
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      }
+    ],
+    "relationships": [
+      {
+        "source": "c_1",
+        "target": "c_0",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_0",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "HTML faz parte da base de conhecimento sobre desenvolvimento front-end."
+      },
+      {
+        "source": "c_2",
+        "target": "c_0",
+        "source_concept_id": "c_2",
+        "target_concept_id": "c_0",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "CSS faz parte da base de conhecimento sobre desenvolvimento front-end."
+      },
+      {
+        "source": "c_4",
+        "target": "c_3",
+        "source_concept_id": "c_4",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "A tag em faz parte dos elementos HTML utilizados para definir mais elementos dentro dos parágrafos."
+      },
+      {
+        "source": "c_5",
+        "target": "c_3",
+        "source_concept_id": "c_5",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "A tag a faz parte da estrutura HTML utilizada no conteúdo da página."
+      },
+      {
+        "source": "c_1",
+        "target": "c_2",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_2",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): 1.1 Por quê você deve aprender HTML e CSS\n\nCaso você seja um designer sem muita experiência com desenvolvimento, ou um p"
+      },
+      {
+        "source": "c_2",
+        "target": "c_3",
+        "source_concept_id": "c_2",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): 1.1 Por quê você deve aprender HTML e CSS\n\nCaso você seja um designer sem muita experiência com desenvolvimento, ou um p"
+      },
+      {
+        "source": "c_1",
+        "target": "c_3",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Além da estrutura básica de HTML abaixo, vamos utilizar algumas ferramentas para ajudar o nosso trabalho e deixar alguma"
+      }
+    ]
+  },
+  "instructional_model": {
+    "domain_id": "d_01",
+    "modules": [],
+    "quizzes": [
+      {
+        "id": "quiz_sec_0_0",
+        "module_id": "sec_0",
+        "concept_id": null,
+        "question": "De acordo com o texto, qual é o meio comum hoje em dia utilizado pela maioria dos projetos de tecnologia?",
+        "options": [
+          "A) Softwares de propaganda impressa.",
+          "B) Sistemas de linha de comando baseados em compiladores.",
+          "C) O meio comum hoje em dia é a web.",
+          "D) Apenas redes sociais exclusivas para dispositivos móveis."
+        ],
+        "correct_answer": "C",
+        "justification": "Baseia-se diretamente no documento: \"Seja um sistema interno de um banco, uma rede social, um grande portal de notícias ou sites para campanhas de publicidade, o meio comum hoje em dia é a web\"",
+        "ground_quote": "Seja um sistema interno de um banco, uma rede social, um grande portal de notícias ou sites para campanhas de publicidade, o meio comum hoje em dia é a web",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_1",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_2",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_9",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_3",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_10",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_7"
+        ]
+      },
+      {
+        "id": "quiz_sec_1_0",
+        "module_id": "sec_1",
+        "concept_id": null,
+        "question": "De acordo com o texto, qual propriedade do CSS é utilizada para fixar a largura da tag div container?",
+        "options": [
+          "A) A propriedade margin centraliza o elemento na página.",
+          "B) A propriedade display define a apresentação do conteúdo.",
+          "C) A propriedade height fixa a altura para 960 px.",
+          "D) A propriedade width fixa a largura para 960 px, adequando o conteúdo a telas de pelo menos 1024 px de largura, como tablets e netbooks."
+        ],
+        "correct_answer": "D",
+        "justification": "Baseia-se diretamente no documento: \"A propriedade width ﬁxa a largura para 960 px, adequando o conteúdo a telas de pelo menos 1024 px de largura, como tablets e netbooks.\"",
+        "ground_quote": "A propriedade width ﬁxa a largura para 960 px, adequando o conteúdo a telas de pelo menos 1024 px de largura, como tablets e netbooks.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_15",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_31",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_13",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_25",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_19"
+        ]
+      }
+    ],
+    "cdt_cards": [
+      {
+        "id": "card_c_0",
+        "concept_id": "c_0",
+        "category": "concept",
+        "title": "Desenvolvimento Front-end",
+        "content": "Termo usado para se referir à interface de uma aplicação, sendo fundamental para o sucesso de projetos utilizados através de um navegador.",
+        "explanatory": "O texto destaca que a web é o meio comum atualmente para diversos sistemas e que ter uma ótima base de conhecimento em desenvolvimento front-end ajuda a contribuir para o sucesso dos projetos.",
+        "exploratory": "Como o conhecimento da interface de uma aplicação (front-end) pode impactar a experiência do usuário em um portal de notícias ou rede social?",
+        "ground_quote": "desenvolvimento front-end (um dos termos usados para se referenciar a interface de uma aplicação) para contribuir para o sucesso dos projetos que você estiver participando.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_1",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_7",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_0",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_10"
+        ]
+      },
+      {
+        "id": "card_c_1",
+        "concept_id": "c_1",
+        "category": "concept",
+        "title": "Estrutura do HTML para Links em Títulos",
+        "content": "O HTML é utilizado para estruturar o conteúdo da página, permitindo adicionar elementos como links dentro de títulos utilizando a tag apropriada.",
+        "explanatory": "No contexto apresentado, o código HTML do elemento h1 foi modificado para incluir uma tag de link (a href=''), permitindo que o título da página funcione como um link para a página principal.",
+        "exploratory": "Como você estruturaria em HTML um link que redireciona o usuário para a página inicial a partir do logotipo do site?",
+        "ground_quote": "Por quê você deve aprender HTML e CSS",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_25",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_2",
+        "concept_id": "c_2",
+        "category": "concept",
+        "title": "Conceito: CSS",
+        "content": "Definição e aplicação de CSS segundo o material didático.",
+        "explanatory": null,
+        "exploratory": null,
+        "ground_quote": "Todo o HTML e o CSS que escrevemos ganha vida dentro dos navegadores utilizados por quem acessa nossas páginas e sites",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_9",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_20"
+        ]
+      },
+      {
+        "id": "card_c_3",
+        "concept_id": "c_3",
+        "category": "concept",
+        "title": "Conceito: HTML",
+        "content": "Definição e aplicação de HTML segundo o material didático.",
+        "explanatory": null,
+        "exploratory": null,
+        "ground_quote": "Vamos começar pela parte mais importante da página, o conteúdo. Que no caso, são os 3 lugares que você não pode deixar de visitar em São Paulo.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_25",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_16",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_4",
+        "concept_id": "c_4",
+        "category": "concept",
+        "title": "A tag em",
+        "content": "A tag em é utilizada no HTML para indicar ênfase em um trecho de texto, fazendo com que ele seja exibido em itálico na página.",
+        "explanatory": "Esta tag faz parte dos elementos de conteúdo básicos do HTML, permitindo destacar palavras ou frases dentro de um parágrafo para chamar a atenção do leitor.",
+        "exploratory": "Em qual situação você utilizaria a tag em para enfatizar um termo importante dentro de um parágrafo?",
+        "ground_quote": "Uma delas é tag em, utilizada para indicar ênfase, que terá o seu texto exibido em itálico na página.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_13"
+        ]
+      },
+      {
+        "id": "card_c_5",
+        "concept_id": "c_5",
+        "category": "concept",
+        "title": "Tag A",
+        "content": "Elemento HTML derivado da palavra âncora usado para criar links de navegação.",
+        "explanatory": "A tag 'a' (âncora) é fundamental no desenvolvimento web para estabelecer conexões entre diferentes páginas ou recursos por meio de hiperlinks.",
+        "exploratory": "Como você utilizaria a tag 'a' para direcionar um usuário para um site externo?",
+        "ground_quote": "O outro elemento, é um link para se navegar aos resultados de busca do Twitter para o termo “Av. Paulista”, é criado pela tag a",
+        "source_chunk_ids": []
+      }
+    ]
+  }
+}

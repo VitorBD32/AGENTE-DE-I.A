@@ -1,0 +1,394 @@
+{
+  "metadata": {
+    "structured": true,
+    "llm_backend": "sintetizador_extrativo_offline",
+    "execution_mode": "extractive_offline",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "token_usage": {
+      "tokens_in": 5397,
+      "tokens_out": 887,
+      "total_tokens": 6284,
+      "llm_calls": 12,
+      "llm_calls_succeeded": 0,
+      "extractive_fallback_calls": 12
+    },
+    "rag_chunks_created": 3,
+    "source_file": "D:\\CIENCIAS_DA_COMPUTACAO\\AGENTE-DE-I.A\\materialpdf\\Arquitetura Limpa - O Guia do Artesão para Estrutura e Design de Software - Autor (Robert C. Martin).pdf",
+    "processing_date": "2026-11-19T20:55:40.995200+00:00",
+    "pipeline_config": {
+      "chunk_size": 180,
+      "chunk_overlap": 40,
+      "min_similarity": 0.35,
+      "top_k_concept": 4,
+      "top_k_module": 6,
+      "strict_llm": false,
+      "force_extractive": true,
+      "git_commit": "6d9fc44"
+    },
+    "audit_stats": {
+      "total_quizzes_generated": 3,
+      "llm_quizzes_evaluated": 0,
+      "exact_quote_matches": 0,
+      "rejected_ungrounded_quizzes": 0,
+      "extractive_fallback_quizzes": 3,
+      "quote_exact_match_rate": 0.0,
+      "structural_pydantic_valid": true,
+      "structural_pydantic_compliance": "100%"
+    }
+  },
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Arquitetura e Design de Software"
+    },
+    "modules": [
+      {
+        "id": "sec_0",
+        "title": "que a minha descrição utópica:",
+        "summary": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema. A medida da qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+        "page_range": [
+          48,
+          49
+        ],
+        "concepts": [
+          {
+            "id": "c_0",
+            "name": "Jason Gorman",
+            "description": "Reprodução autorizada de uma apresentação de slides de Jason Gorman",
+            "ground_quote": "Reprodução autorizada de uma apresentação de slides de Jason Gorman",
+            "source_chunk_ids": []
+          },
+          {
+            "id": "c_1",
+            "name": "Recursos humanos",
+            "description": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+            "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+            ]
+          },
+          {
+            "id": "c_2",
+            "name": "Determinado sistema",
+            "description": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+            "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_1",
+        "title": "Algumas pessoas podem achar esse resultado extraordinário.",
+        "summary": "A única maneira de seguir rápido é seguir bem. Essa é a resposta para o dilema dos executivos.",
+        "page_range": [
+          55,
+          56
+        ],
+        "concepts": [
+          {
+            "id": "c_3",
+            "name": "Única maneira",
+            "description": "A única maneira de seguir rápido é seguir bem.",
+            "ground_quote": "A única maneira de seguir rápido é seguir bem.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+            ]
+          },
+          {
+            "id": "c_4",
+            "name": "Seguir rápido",
+            "description": "A única maneira de seguir rápido é seguir bem.",
+            "ground_quote": "A única maneira de seguir rápido é seguir bem.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+            ]
+          },
+          {
+            "id": "c_5",
+            "name": "Desenvolvedores parem",
+            "description": "A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de pensar como uma Lebre superconﬁante comecem a assumir a responsabilidade pela bagunça que ﬁzeram.",
+            "ground_quote": "A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de pensar como uma Lebre superconﬁante comecem a assumir a responsabilidade pela bagunça que ﬁzeram.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_2",
+        "title": "Considere a matriz do Presidente Dwight D.",
+        "summary": "Eu tenho dois tipos de problemas, os urgentes e os importantes. Os urgentes não são importantes e os importantes nunca são urgentes.1\n\nO primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+        "page_range": [
+          61,
+          62
+        ],
+        "concepts": [
+          {
+            "id": "c_6",
+            "name": "Tenho dois",
+            "description": "Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+            "ground_quote": "Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+            "source_chunk_ids": []
+          },
+          {
+            "id": "c_7",
+            "name": "Importantes nunca",
+            "description": "Os urgentes não são importantes e os importantes nunca são urgentes.1",
+            "ground_quote": "Os urgentes não são importantes e os importantes nunca são urgentes.1",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_2_chunk_2",
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+            ]
+          },
+          {
+            "id": "c_8",
+            "name": "Primeiro valor",
+            "description": "O primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+            "ground_quote": "O primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      }
+    ],
+    "relationships": [
+      {
+        "source": "c_1",
+        "target": "c_2",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_2",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado"
+      },
+      {
+        "source": "c_0",
+        "target": "c_3",
+        "source_concept_id": "c_0",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Reprodução autorizada de uma apresentação de slides de Jason Gorman\n\nA única maneira de seguir rápido é seguir bem."
+      },
+      {
+        "source": "c_3",
+        "target": "c_4",
+        "source_concept_id": "c_3",
+        "target_concept_id": "c_4",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Reprodução autorizada de uma apresentação de slides de Jason Gorman\n\nA única maneira de seguir rápido é seguir bem."
+      },
+      {
+        "source": "c_3",
+        "target": "c_5",
+        "source_concept_id": "c_3",
+        "target_concept_id": "c_5",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de p"
+      },
+      {
+        "source": "c_7",
+        "target": "c_8",
+        "source_concept_id": "c_7",
+        "target_concept_id": "c_8",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Os urgentes não são importantes e os importantes nunca são urgentes.1\n\nO primeiro valor do software — comportamento — é "
+      }
+    ]
+  },
+  "instructional_model": {
+    "domain_id": "d_01",
+    "modules": [],
+    "quizzes": [
+      {
+        "id": "quiz_sec_0_0",
+        "module_id": "sec_0",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_0, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) O documento apresenta conclusão oposta ao trecho citado.",
+          "B) Informação secundária sem respaldo no conteúdo didático.",
+          "C) O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+          "D) Trata-se de uma hipótese não mencionada no material analisado."
+        ],
+        "correct_answer": "C",
+        "justification": "Baseia-se diretamente no documento: \"O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.\"",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1",
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+        ]
+      },
+      {
+        "id": "quiz_sec_1_0",
+        "module_id": "sec_1",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_1, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) Informação secundária sem respaldo no conteúdo didático.",
+          "B) O documento apresenta conclusão oposta ao trecho citado.",
+          "C) A única maneira de seguir rápido é seguir bem.",
+          "D) Trata-se de uma hipótese não mencionada no material analisado."
+        ],
+        "correct_answer": "C",
+        "justification": "Baseia-se diretamente no documento: \"A única maneira de seguir rápido é seguir bem.\"",
+        "ground_quote": "A única maneira de seguir rápido é seguir bem.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1",
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2",
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "quiz_sec_2_0",
+        "module_id": "sec_2",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_2, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) O texto refuta completamente essa afirmação.",
+          "B) O documento apresenta conclusão oposta ao trecho citado.",
+          "C) Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+          "D) Trata-se de uma hipótese não mencionada no material analisado."
+        ],
+        "correct_answer": "C",
+        "justification": "Baseia-se diretamente no documento: \"Eu tenho dois tipos de problemas, os urgentes e os importantes.\"",
+        "ground_quote": "Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2",
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      }
+    ],
+    "cdt_cards": [
+      {
+        "id": "card_c_0",
+        "concept_id": "c_0",
+        "category": "concept",
+        "title": "Conceito: Jason Gorman",
+        "content": "Reprodução autorizada de uma apresentação de slides de Jason Gorman",
+        "explanatory": "Contextualização de Jason Gorman segundo o texto.",
+        "exploratory": "Como o conceito Jason Gorman se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Reprodução autorizada de uma apresentação de slides de Jason Gorman",
+        "source_chunk_ids": []
+      },
+      {
+        "id": "card_c_1",
+        "concept_id": "c_1",
+        "category": "concept",
+        "title": "Conceito: Recursos humanos",
+        "content": "[que a minha descrição utópica:] O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "explanatory": "A medida da qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+        "exploratory": "Como o conceito Recursos humanos se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_2",
+        "concept_id": "c_2",
+        "category": "concept",
+        "title": "Conceito: Determinado sistema",
+        "content": "[que a minha descrição utópica:] O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "explanatory": "A medida da qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+        "exploratory": "Como o conceito Determinado sistema se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_3",
+        "concept_id": "c_3",
+        "category": "concept",
+        "title": "Conceito: Única maneira",
+        "content": "[Algumas pessoas podem achar esse resultado extraordinário.] A única maneira de seguir rápido é seguir bem.",
+        "explanatory": "Essa é a resposta para o dilema dos executivos.",
+        "exploratory": "Como o conceito Única maneira se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "A única maneira de seguir rápido é seguir bem.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_4",
+        "concept_id": "c_4",
+        "category": "concept",
+        "title": "Conceito: Seguir rápido",
+        "content": "[Algumas pessoas podem achar esse resultado extraordinário.] A única maneira de seguir rápido é seguir bem.",
+        "explanatory": "Essa é a resposta para o dilema dos executivos.",
+        "exploratory": "Como o conceito Seguir rápido se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "A única maneira de seguir rápido é seguir bem.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_5",
+        "concept_id": "c_5",
+        "category": "concept",
+        "title": "Conceito: Desenvolvedores parem",
+        "content": "[Algumas pessoas podem achar esse resultado extraordinário.] A única maneira de seguir rápido é seguir bem.",
+        "explanatory": "Essa é a resposta para o dilema dos executivos.",
+        "exploratory": "Como o conceito Desenvolvedores parem se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de pensar como uma Lebre superconﬁante comecem a assumir a responsabilidade pela bagunça que ﬁzeram.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_6",
+        "concept_id": "c_6",
+        "category": "concept",
+        "title": "Conceito: Tenho dois",
+        "content": "Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+        "explanatory": "Contextualização de Tenho dois segundo o texto.",
+        "exploratory": "Como o conceito Tenho dois se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+        "source_chunk_ids": []
+      },
+      {
+        "id": "card_c_7",
+        "concept_id": "c_7",
+        "category": "concept",
+        "title": "Conceito: Importantes nunca",
+        "content": "[Considere a matriz do Presidente Dwight D.] Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+        "explanatory": "Os urgentes não são importantes e os importantes nunca são urgentes.1\n\nO primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+        "exploratory": "Como o conceito Importantes nunca se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Os urgentes não são importantes e os importantes nunca são urgentes.1",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2",
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_8",
+        "concept_id": "c_8",
+        "category": "concept",
+        "title": "Conceito: Primeiro valor",
+        "content": "[Considere a matriz do Presidente Dwight D.] Eu tenho dois tipos de problemas, os urgentes e os importantes.",
+        "explanatory": "Os urgentes não são importantes e os importantes nunca são urgentes.1\n\nO primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+        "exploratory": "Como o conceito Primeiro valor se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "O primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+        ]
+      }
+    ]
+  }
+}

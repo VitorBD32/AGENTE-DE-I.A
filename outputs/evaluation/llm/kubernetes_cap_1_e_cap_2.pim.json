@@ -1,0 +1,492 @@
+{
+  "metadata": {
+    "structured": true,
+    "llm_backend": "gemini/gemini-3.5-flash-lite",
+    "execution_mode": "llm",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "token_usage": {
+      "tokens_in": 9328,
+      "tokens_out": 3418,
+      "total_tokens": 12746,
+      "llm_calls": 18,
+      "llm_calls_succeeded": 18,
+      "extractive_fallback_calls": 0
+    },
+    "rag_chunks_created": 6,
+    "source_file": "D:\\CIENCIAS_DA_COMPUTACAO\\AGENTE-DE-I.A\\materialpdf\\Kubernetes - Tudo sobre orquestração de contêineres - Autor (Casa do Código).pdf",
+    "processing_date": "2026-11-19T20:57:37.371730+00:00",
+    "pipeline_config": {
+      "chunk_size": 180,
+      "chunk_overlap": 40,
+      "min_similarity": 0.35,
+      "top_k_concept": 4,
+      "top_k_module": 6,
+      "strict_llm": true,
+      "force_extractive": false,
+      "git_commit": "6d9fc44"
+    },
+    "audit_stats": {
+      "total_quizzes_generated": 4,
+      "llm_quizzes_evaluated": 4,
+      "exact_quote_matches": 4,
+      "rejected_ungrounded_quizzes": 0,
+      "extractive_fallback_quizzes": 0,
+      "quote_exact_match_rate": 1.0,
+      "structural_pydantic_valid": true,
+      "structural_pydantic_compliance": "100%"
+    }
+  },
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Contêineres e Orquestração com Kubernetes"
+    },
+    "modules": [
+      {
+        "id": "sec_0",
+        "title": "CAPÍTULO 1",
+        "summary": "Para que possamos entender melhor todos os tópicos arquiteturas que vamos ver durante o livro, primeiramente precisamos nos colocar nos lugares das pessoas que estão passando pelos problemas que queremos resolver. Desta forma vamos entender um pouco mais sobre as motivações, os prós e os contras de cada decisão tomada à medida que formos passando pelas situações.",
+        "page_range": [
+          18,
+          18
+        ],
+        "concepts": [
+          {
+            "id": "c_0",
+            "name": "arquitetura de sistemas",
+            "description": "Estrutura tecnológica da empresa que pode ficar ultrapassada e difícil de ser manuseada.",
+            "ground_quote": "Eles precisam de uma solução para a sua arquitetura de sistemas porque ela está ficando cada vez mais ultrapassada difícil de ser manuseada.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_0_chunk_0",
+              "doc_b64e29827908_p18_45_sec_3_chunk_4",
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          },
+          {
+            "id": "c_1",
+            "name": "infraestrutura",
+            "description": "Área de serviços tecnológicos que a empresa cliente não possui, tendo terceirizado todo o serviço.",
+            "ground_quote": "Além disso, a empresa não possui nenhuma área de infraestrutura, tendo terceirizado todo o serviço, de forma que um dos maiores problemas atuais é a demora no atendimento.",
+            "source_chunk_ids": []
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_1",
+        "title": "2 1 INTRODUÇÃO",
+        "summary": "com o presidente da Container Corp. Ele quer nos contar a história da sua empresa e a motivação por trás de cada ideia e solução tomada ao longo dos anos, afinal, a empresa já possui mais de 10 anos de funcionamento, e precisamos desta informação para poder resolver o problema atual (que ainda não sabemos qual é).",
+        "page_range": [
+          18,
+          19
+        ],
+        "concepts": [
+          {
+            "id": "c_2",
+            "name": "E-commerce de produtos importados",
+            "description": "Produto principal da empresa que gera a maior parte da renda, voltado para a venda de produtos importados pela internet.",
+            "ground_quote": "maior parte da renda da empresa vem de seu produto principal, um e-commerce de produtos importados, mas a empresa também possui várias aplicações internas",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_1",
+              "doc_b64e29827908_p18_45_sec_3_chunk_5",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2",
+              "doc_b64e29827908_p18_45_sec_0_chunk_0"
+            ]
+          },
+          {
+            "id": "c_3",
+            "name": "Aplicações internas",
+            "description": "Aplicações dedicadas à manutenção e gerência da própria empresa, abrangendo áreas como logística, RH e contabilidade.",
+            "ground_quote": "mas a empresa também possui várias aplicações internas, ou seja, aplicações dedicadas à manutenção e gerência da própria empresa, como logística, RH, contabilidade e outras mais.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_1"
+            ]
+          },
+          {
+            "id": "c_4",
+            "name": "Aplicação monolítica",
+            "description": "Primeira versão da aplicação estruturada como uma única aplicação, contendo lógica de visualização, negócio e armazenamento de dados no mesmo lugar.",
+            "ground_quote": "A primeira versão da aplicação da Container Corp era uma única aplicação, com toda a lógica de visualização, negócio armazenamento de dados no mesmo lugar.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_1_chunk_2",
+              "doc_b64e29827908_p18_45_sec_1_chunk_1"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_2",
+        "title": "1.1 UM SISTEMA ÚNICO – CONHECENDO OS MONÓLITOS 3",
+        "summary": "acessavam o site utilizando seus respectivos browsers e o site continha tudo o que ele precisava para funcionar e interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar. O diagrama a seguir apresenta esta arquitetura visualmente:\n\nIsto, segundo o diretor de tecnologia, era o que supria todas as necessidades da empresa naquele momento.",
+        "page_range": [
+          19,
+          20
+        ],
+        "concepts": [
+          {
+            "id": "c_5",
+            "name": "banco de dados",
+            "description": "Componente utilizado pelo site para salvar os pedidos.",
+            "ground_quote": "interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_2_chunk_3"
+            ]
+          },
+          {
+            "id": "c_6",
+            "name": "Virtual Private Servers",
+            "description": "Máquinas robustas com separações lógicas possíveis através de virtualização onde tudo estava hospedado.",
+            "ground_quote": "chamados VPS (Virtual Private Servers), que nada mais eram do que máquinas muito robustas que continham separações lógicas que eram possíveis através de virtualização.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_3_chunk_4",
+              "doc_b64e29827908_p18_45_sec_3_chunk_5"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_3",
+        "title": "O QUE É VIRTUALIZAÇÃO?",
+        "summary": "A técnica de virtualização é muito utilizada ainda hoje. Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+        "page_range": [
+          21,
+          22
+        ],
+        "concepts": [
+          {
+            "id": "c_7",
+            "name": "Virtualização",
+            "description": "Técnica que permite criar máquinas virtuais para rodar uma nova instância de um sistema operacional.",
+            "ground_quote": "A técnica de virtualização é muito utilizada ainda hoje. Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_3_chunk_5",
+              "doc_b64e29827908_p18_45_sec_3_chunk_4",
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_1_chunk_2"
+            ]
+          },
+          {
+            "id": "c_8",
+            "name": "Máquinas Virtuais",
+            "description": "Instâncias capazes de rodar um sistema operacional completo dentro de outra máquina existente.",
+            "ground_quote": "Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_3_chunk_4"
+            ]
+          },
+          {
+            "id": "c_9",
+            "name": "Servidor Dedicado",
+            "description": "Servidor exclusivo para uma aplicação, sem dividir espaço com outras aplicações.",
+            "ground_quote": "Ao invés de dividir o espaço de um servidor robusto com outras aplicações, o e-commerce agora estaria disposto em um servidor só dele.",
+            "source_chunk_ids": [
+              "doc_b64e29827908_p18_45_sec_3_chunk_5",
+              "doc_b64e29827908_p18_45_sec_2_chunk_3",
+              "doc_b64e29827908_p18_45_sec_0_chunk_0",
+              "doc_b64e29827908_p18_45_sec_1_chunk_1"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      }
+    ],
+    "relationships": [
+      {
+        "source": "c_1",
+        "target": "c_0",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_0",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "A infraestrutura faz parte do escopo de soluções para a arquitetura de sistemas mencionado no texto."
+      },
+      {
+        "source": "c_2",
+        "target": "c_4",
+        "source_concept_id": "c_2",
+        "target_concept_id": "c_4",
+        "type": "uses",
+        "relation_type": "uses",
+        "description": "O produto principal e as demais aplicações da empresa utilizam a arquitetura inicial descrita."
+      },
+      {
+        "source": "c_8",
+        "target": "c_7",
+        "source_concept_id": "c_8",
+        "target_concept_id": "c_7",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "As máquinas virtuais são criadas e utilizadas através da técnica de virtualização."
+      },
+      {
+        "source": "c_2",
+        "target": "c_3",
+        "source_concept_id": "c_2",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): maior parte da renda da empresa vem de seu produto principal, um e-commerce de produtos importados, mas a empresa também"
+      },
+      {
+        "source": "c_6",
+        "target": "c_7",
+        "source_concept_id": "c_6",
+        "target_concept_id": "c_7",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Tudo isto estava hospedado em uma empresa que vendia os chamados VPS (Virtual Private Servers), que nada mais eram do qu"
+      },
+      {
+        "source": "c_1",
+        "target": "c_7",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_7",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): Container é o termo dado a uma abstração de infraestrutura que atua na virtualização em nível de sistema operacional."
+      }
+    ]
+  },
+  "instructional_model": {
+    "domain_id": "d_01",
+    "modules": [],
+    "quizzes": [
+      {
+        "id": "quiz_sec_0_0",
+        "module_id": "sec_0",
+        "concept_id": null,
+        "question": "Qual é o nome da empresa responsável por fechar um projeto de arquitetura de sistemas com a consultoria?",
+        "options": [
+          "A) Consultoria de Software",
+          "B) Código Limpo S. A.",
+          "C) Infraestrutura Tech",
+          "D) Container Corp"
+        ],
+        "correct_answer": "D",
+        "justification": "Baseia-se diretamente no documento: \"Uma empresa chamada Container Corp fechou um projeto conosco.\"",
+        "ground_quote": "Uma empresa chamada Container Corp fechou um projeto conosco.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "quiz_sec_1_0",
+        "module_id": "sec_1",
+        "concept_id": null,
+        "question": "Segundo o texto fornecido, em que ano a empresa Container Corp foi fundada?",
+        "options": [
+          "A) 1999",
+          "B) 1990",
+          "C) 2005",
+          "D) 2010"
+        ],
+        "correct_answer": "A",
+        "justification": "Baseia-se diretamente no documento: \"A Container Corp foi fundada em 1999 e desde então é uma das maiores empresas de importação e exportação do Brasil.\"",
+        "ground_quote": "A Container Corp foi fundada em 1999 e desde então é uma das maiores empresas de importação e exportação do Brasil.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "quiz_sec_2_0",
+        "module_id": "sec_2",
+        "concept_id": null,
+        "question": "De acordo com o texto, qual é a definição e a principal função da técnica de virtualização?",
+        "options": [
+          "A) Trata-se de uma ferramenta voltada apenas para a segurança de dados em servidores dedicados.",
+          "B) Consiste em conectar diversos servidores físicos em rede para aumentar o espaço de armazenamento.",
+          "C) Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+          "D) É um método obsoleto utilizado exclusivamente para hospedar sites estáticos sem banco de dados."
+        ],
+        "correct_answer": "C",
+        "justification": "Baseia-se diretamente no documento: \"Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.\"",
+        "ground_quote": "Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "quiz_sec_3_0",
+        "module_id": "sec_3",
+        "concept_id": null,
+        "question": "De acordo com o texto, qual foi a solução adotada pela Container Corp para resolver os problemas de infraestrutura quando a máquina VPS já não estava mais dando conta da demanda?",
+        "options": [
+          "A) A solução para este problema foi alugar um servidor dedicado.",
+          "B) A redução no número de clientes que acessavam o e-commerce.",
+          "C) A migração total para um sistema operacional baseado em Linux.",
+          "D) A criação de novas máquinas virtuais para dividir os recursos."
+        ],
+        "correct_answer": "A",
+        "justification": "Baseia-se diretamente no documento: \"A solução para este problema foi alugar um servidor dedicado.\"",
+        "ground_quote": "A solução para este problema foi alugar um servidor dedicado.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_1_chunk_1"
+        ]
+      }
+    ],
+    "cdt_cards": [
+      {
+        "id": "card_c_0",
+        "concept_id": "c_0",
+        "category": "concept",
+        "title": "Arquitetura de Sistemas",
+        "content": "Estrutura de sistemas que pode se tornar ultrapassada e difícil de ser manuseada, exigindo soluções adequadas para resolver problemas de infraestrutura e atendimento.",
+        "explanatory": "O texto apresenta a necessidade de uma solução para a arquitetura de sistemas da Container Corp, cuja estrutura atual apresenta dificuldades de manuseio e problemas decorrentes da terceirização.",
+        "exploratory": "Por que uma arquitetura de sistemas desatualizada pode gerar lentidão e dificuldades operacionais para uma empresa?",
+        "ground_quote": "Eles precisam de uma solução para a sua arquitetura de sistemas porque ela está ficando cada vez mais ultrapassada difícil de ser manuseada.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_1",
+        "concept_id": "c_1",
+        "category": "concept",
+        "title": "Infraestrutura em Serviços Tecnológicos",
+        "content": "Área de serviços tecnológicos que a empresa cliente não possui, tendo terceirizado todo o serviço.",
+        "explanatory": "Refere-se ao conjunto de recursos tecnológicos que foram integralmente delegados a terceiros, visto que a organização contratante não dispõe dessa estrutura internamente.",
+        "exploratory": "Por que uma empresa opta por terceirizar toda a sua área de serviços tecnológicos?",
+        "ground_quote": "Além disso, a empresa não possui nenhuma área de infraestrutura, tendo terceirizado todo o serviço, de forma que um dos maiores problemas atuais é a demora no atendimento.",
+        "source_chunk_ids": []
+      },
+      {
+        "id": "card_c_2",
+        "concept_id": "c_2",
+        "category": "concept",
+        "title": "E-commerce de produtos importados",
+        "content": "Principal produto da Container Corp, responsável por gerar a maior parte da renda da empresa de importação e exportação fundada em 1999.",
+        "explanatory": "Este e-commerce constitui a atividade central de comercialização da Container Corp, operando como o motor financeiro da empresa que atua no setor há mais de 10 anos.",
+        "exploratory": "Como um e-commerce de produtos importados pode impactar a necessidade de aplicações internas de logística e contabilidade?",
+        "ground_quote": "maior parte da renda da empresa vem de seu produto principal, um e-commerce de produtos importados, mas a empresa também possui várias aplicações internas",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_3",
+        "concept_id": "c_3",
+        "category": "concept",
+        "title": "Aplicações internas",
+        "content": "Aplicações internas são sistemas dedicados exclusivamente à manutenção e à gerência da própria empresa, abrangendo áreas como logística, RH e contabilidade.",
+        "explanatory": "No contexto da Container Corp, essas aplicações auxiliam na gestão interna e nos processos operacionais cotidianos da organização.",
+        "exploratory": "Quais sistemas a sua empresa utiliza atualmente para gerenciar setores internos como recursos humanos ou contabilidade?",
+        "ground_quote": "mas a empresa também possui várias aplicações internas, ou seja, aplicações dedicadas à manutenção e gerência da própria empresa, como logística, RH, contabilidade e outras mais.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_4",
+        "concept_id": "c_4",
+        "category": "concept",
+        "title": "Conceito: Aplicação monolítica",
+        "content": "Definição e aplicação de Aplicação monolítica segundo o material didático.",
+        "explanatory": null,
+        "exploratory": null,
+        "ground_quote": "A primeira versão da aplicação da Container Corp era uma única aplicação, com toda a lógica de visualização, negócio armazenamento de dados no mesmo lugar.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_1_chunk_2",
+          "doc_b64e29827908_p18_45_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_5",
+        "concept_id": "c_5",
+        "category": "concept",
+        "title": "Banco de Dados em Sistemas Monolíticos",
+        "content": "Um banco de dados é um componente integrado a uma aplicação única que interage diretamente com o sistema para salvar os pedidos no mesmo lugar.",
+        "explanatory": "No contexto de sistemas monolíticos, o banco de dados faz parte de uma estrutura centralizada onde todos os elementos necessários para o funcionamento do site estão reunidos no mesmo ambiente.",
+        "exploratory": "Como a centralização de um banco de dados em uma aplicação monolítica afeta a organização e o salvamento das informações dos pedidos?",
+        "ground_quote": "interagia com banco de dados para salvar os pedidos, tudo isso no mesmo lugar.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3"
+        ]
+      },
+      {
+        "id": "card_c_6",
+        "concept_id": "c_6",
+        "category": "concept",
+        "title": "Virtual Private Servers (VPS)",
+        "content": "Servidores virtuais privados são máquinas robustas com separações lógicas obtidas por virtualização. A máquina é compartilhada com outros clientes, mas recursos como processamento, tráfego, espaço e RAM são exclusivos.",
+        "explanatory": "A virtualização permite criar instâncias isoladas em um hardware compartilhado, garantindo exclusividade de recursos computacionais para cada cliente.",
+        "exploratory": "Como a exclusividade de recursos em um VPS difere de uma hospedagem puramente compartilhada?",
+        "ground_quote": "chamados VPS (Virtual Private Servers), que nada mais eram do que máquinas muito robustas que continham separações lógicas que eram possíveis através de virtualização.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_3_chunk_5"
+        ]
+      },
+      {
+        "id": "card_c_7",
+        "concept_id": "c_7",
+        "category": "concept",
+        "title": "Conceito: Virtualização",
+        "content": "Definição e aplicação de Virtualização segundo o material didático.",
+        "explanatory": null,
+        "exploratory": null,
+        "ground_quote": "A técnica de virtualização é muito utilizada ainda hoje. Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_3_chunk_4",
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_1_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_8",
+        "concept_id": "c_8",
+        "category": "concept",
+        "title": "Máquinas Virtuais",
+        "content": "Máquinas virtuais (VMs) são instâncias de sistemas operacionais completos executadas dentro de uma máquina existente (host), de forma isolada, permitindo rodar sistemas diferentes sem interferência mútua.",
+        "explanatory": "A técnica de virtualização permite executar diversos pequenos computadores dentro de um grande computador de forma isolada, sem que os recursos de um sejam compartilhados pelo outro, aproveitando melhor os recursos da máquina host e permitindo sistemas como Windows e Linux na mesma máquina.",
+        "exploratory": "Como a execução de sistemas operacionais diferentes em uma mesma máquina física pode otimizar a infraestrutura de uma empresa?",
+        "ground_quote": "Nela criamos máquinas virtuais (VMs) que são capazes de rodar uma nova instância de um sistema operacional completo dentro de uma outra máquina já existente.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_3_chunk_4"
+        ]
+      },
+      {
+        "id": "card_c_9",
+        "concept_id": "c_9",
+        "category": "concept",
+        "title": "Conceito: Servidor Dedicado",
+        "content": "Definição e aplicação de Servidor Dedicado segundo o material didático.",
+        "explanatory": null,
+        "exploratory": null,
+        "ground_quote": "Ao invés de dividir o espaço de um servidor robusto com outras aplicações, o e-commerce agora estaria disposto em um servidor só dele.",
+        "source_chunk_ids": [
+          "doc_b64e29827908_p18_45_sec_3_chunk_5",
+          "doc_b64e29827908_p18_45_sec_2_chunk_3",
+          "doc_b64e29827908_p18_45_sec_0_chunk_0",
+          "doc_b64e29827908_p18_45_sec_1_chunk_1"
+        ]
+      }
+    ]
+  }
+}

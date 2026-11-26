@@ -1,0 +1,286 @@
+{
+  "metadata": {
+    "structured": true,
+    "llm_backend": "sintetizador_extrativo_offline",
+    "execution_mode": "extractive_offline",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "token_usage": {
+      "tokens_in": 4277,
+      "tokens_out": 722,
+      "total_tokens": 4999,
+      "llm_calls": 8,
+      "llm_calls_succeeded": 0,
+      "extractive_fallback_calls": 8
+    },
+    "rag_chunks_created": 32,
+    "source_file": "D:\\CIENCIAS_DA_COMPUTACAO\\AGENTE-DE-I.A\\materialpdf\\HTML5 e CSS3 Domine a web do futuro (Lucas Mazza).pdf",
+    "processing_date": "2026-11-19T20:56:39.273052+00:00",
+    "pipeline_config": {
+      "chunk_size": 180,
+      "chunk_overlap": 40,
+      "min_similarity": 0.35,
+      "top_k_concept": 4,
+      "top_k_module": 6,
+      "strict_llm": false,
+      "force_extractive": true,
+      "git_commit": "6d9fc44"
+    },
+    "audit_stats": {
+      "total_quizzes_generated": 2,
+      "llm_quizzes_evaluated": 0,
+      "exact_quote_matches": 0,
+      "rejected_ungrounded_quizzes": 0,
+      "extractive_fallback_quizzes": 2,
+      "quote_exact_match_rate": 0.0,
+      "structural_pydantic_valid": true,
+      "structural_pydantic_compliance": "100%"
+    }
+  },
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Desenvolvimento Web com HTML5 e CSS3"
+    },
+    "modules": [
+      {
+        "id": "sec_0",
+        "title": "Capítulo 1 O desenvolvimento web hoje",
+        "summary": "Talvez eu seja um otimista, mas acredito que nos encontramos em uma época revolucionária para o desenvolvimento web. A internet se proliferou pelo mundo graças aos avanços de banda larga e os diversos dispositivos capazes de navegar pela rede - celulares, tablets, televisões e videogames.",
+        "page_range": [
+          9,
+          15
+        ],
+        "concepts": [
+          {
+            "id": "c_0",
+            "name": "Internet Explorer",
+            "description": "Desde os tempos do Mosaic (que eventualmente se tornou o Netscape) das primeiras versões do Internet Explorer em 1995 sempre enfrentamos uma guerra de incompatibilidade entre os nevagadores e a necessidade de padrões para garantir",
+            "ground_quote": "Desde os tempos do Mosaic (que eventualmente se tornou o Netscape) das primeiras versões do Internet Explorer em 1995 sempre enfrentamos uma guerra de incompatibilidade entre os nevagadores e a necessidade de padrões",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_0_chunk_4",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_3"
+            ]
+          },
+          {
+            "id": "c_1",
+            "name": "Google Chrome",
+            "description": "O Google Chrome mudou a perspectiva sobre o processo de atualização contínua, garantindo que a maioria dos seus usuários possuam a última versão do navegador, e o Firefox começou a adotar um processo similar.",
+            "ground_quote": "O Google Chrome mudou a perspectiva sobre o processo de atualização contínua, garantindo que a maioria dos seus usuários possuam a última versão do navegador, e o Firefox começou a adotar um processo similar.",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_0_chunk_3"
+            ]
+          },
+          {
+            "id": "c_2",
+            "name": "Java Script",
+            "description": "A diferença entre os navegadores e a performance do Java Script em comparação com as suas últimas versões é assombrosa, mas em alguns casos a audiência desejada se mantém presa a esses navegadores, por complicações para se atualizar o",
+            "ground_quote": "A diferença entre os navegadores e a performance do Java Script em comparação com as suas últimas versões é assombrosa, mas em alguns casos a audiência desejada se mantém presa a esses navegadores, por complicações para",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_0_chunk_9",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_7",
+              "doc_7128bef9da78_p9_28_sec_0_chunk_4"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_1",
+        "title": "Capítulo 2 Os primeiros passos com o nosso site",
+        "summary": "Antes de mergulharmos de cabeça em técnicas especíﬁcas, propriedades de CSS combinações de tags e estilos, vamos praticar um pouco de front-end arroz com feijão para garantir que estamos prontos para os demais assuntos e que as bases de desenvolvimento web estejam bem claras para você. São Paulo, São Paulo\n\nQuando você mora bastante tempo em uma mesma cidade você sempre deﬁne uma lista de lugares ",
+        "page_range": [
+          15,
+          28
+        ],
+        "concepts": [
+          {
+            "id": "c_3",
+            "name": "Avenida Paulista",
+            "description": "O primeiro, a Avenida Paulista, ﬁcará assim:",
+            "ground_quote": "O primeiro, a Avenida Paulista, ﬁcará assim:",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_1_chunk_13",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_27",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_12",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_31"
+            ]
+          },
+          {
+            "id": "c_4",
+            "name": "Lucida Grande",
+            "description": "font-family: \"Lucida Grande\", \"Lucida Sans Unicode\", Verdana,",
+            "ground_quote": "font-family: \"Lucida Grande\", \"Lucida Sans Unicode\", Verdana,",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_1_chunk_17",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_23"
+            ]
+          },
+          {
+            "id": "c_5",
+            "name": "Vila Madalena",
+            "description": "Um deles é a região da Vila Madalena, e o último é o Parque do Ibirapuera.",
+            "ground_quote": "Um deles é a região da Vila Madalena, e o último é o Parque do Ibirapuera.",
+            "source_chunk_ids": [
+              "doc_7128bef9da78_p9_28_sec_1_chunk_27",
+              "doc_7128bef9da78_p9_28_sec_1_chunk_14"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      }
+    ],
+    "relationships": [
+      {
+        "source": "c_0",
+        "target": "c_2",
+        "source_concept_id": "c_0",
+        "target_concept_id": "c_2",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): A diferença entre os navegadores e a performance do Java Script em comparação com as suas últimas versões é assombrosa, "
+      }
+    ]
+  },
+  "instructional_model": {
+    "domain_id": "d_01",
+    "modules": [],
+    "quizzes": [
+      {
+        "id": "quiz_sec_0_0",
+        "module_id": "sec_0",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_0, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) Internet Explorer, atualmente na versão 9 (no momento da escrita desse livro a versão 10 está em desenvolvimento), ainda se encontra bem ...",
+          "B) O documento apresenta conclusão oposta ao trecho citado.",
+          "C) Informação secundária sem respaldo no conteúdo didático.",
+          "D) Trata-se de uma hipótese não mencionada no material analisado."
+        ],
+        "correct_answer": "A",
+        "justification": "Baseia-se diretamente no documento: \"Internet Explorer, atualmente na versão 9 (no momento da escrita desse livro a versão 10 está em desenvolvimento), ainda se encontra bem atrás dos demais, mas as promessas para a sua próxima versão são interessantes.\"",
+        "ground_quote": "Internet Explorer, atualmente na versão 9 (no momento da escrita desse livro a versão 10 está em desenvolvimento), ainda se encontra bem atrás dos demais, mas as promessas para a sua próxima versão são interessantes.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_4",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_7",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_3",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_9",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_1",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "quiz_sec_1_0",
+        "module_id": "sec_1",
+        "concept_id": null,
+        "question": "De acordo com o texto do módulo sec_1, qual afirmativa está fundamentada no material?",
+        "options": [
+          "A) Informação secundária sem respaldo no conteúdo didático.",
+          "B) Trata-se de uma hipótese não mencionada no material analisado.",
+          "C) O texto refuta completamente essa afirmação.",
+          "D) Vamos dar uma olhada nisso enquanto adicionamos algumas fotos na descrição de cada um dos lugares de São Paulo que estamos falando."
+        ],
+        "correct_answer": "D",
+        "justification": "Baseia-se diretamente no documento: \"Vamos dar uma olhada nisso enquanto adicionamos algumas fotos na descrição de cada um dos lugares de São Paulo que estamos falando.\"",
+        "ground_quote": "Vamos dar uma olhada nisso enquanto adicionamos algumas fotos na descrição de cada um dos lugares de São Paulo que estamos falando.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_27",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_12",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_31",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_15",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_17",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_14"
+        ]
+      }
+    ],
+    "cdt_cards": [
+      {
+        "id": "card_c_0",
+        "concept_id": "c_0",
+        "category": "concept",
+        "title": "Conceito: Internet Explorer",
+        "content": "[Capítulo 1 O desenvolvimento web hoje] Internet Explorer, atualmente na versão 9 (no momento da escrita desse livro a versão 10 está em desenvolvimento), ainda se encontra bem atrás dos demais, mas as promessas para a sua próxima versão sã",
+        "explanatory": "Os perigos moram nos casos onde precisamos ir além das últimas versões e trabalhar com mais antigas, como versões do Firefox anteriores a 8 e os famigerados Internet Explorer 6 e 7.",
+        "exploratory": "Como o conceito Internet Explorer se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Desde os tempos do Mosaic (que eventualmente se tornou o Netscape) das primeiras versões do Internet Explorer em 1995 sempre enfrentamos uma guerra de incompatibilidade entre os nevagadores e a necessidade de padrões",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_4",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_3"
+        ]
+      },
+      {
+        "id": "card_c_1",
+        "concept_id": "c_1",
+        "category": "concept",
+        "title": "Conceito: Google Chrome",
+        "content": "[Capítulo 1 O desenvolvimento web hoje] Enquanto essa briga pode custar alguns cabelos nossos, ela também impulsiona a evolução das tecnologias que fazem os navegadores funcionar.",
+        "explanatory": "O Google Chrome mudou a perspectiva sobre o processo de atualização contínua, garantindo que a maioria dos seus usuários possuam a última versão do navegador, e o Firefox começou a adotar um processo similar.",
+        "exploratory": "Como o conceito Google Chrome se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "O Google Chrome mudou a perspectiva sobre o processo de atualização contínua, garantindo que a maioria dos seus usuários possuam a última versão do navegador, e o Firefox começou a adotar um processo similar.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_3"
+        ]
+      },
+      {
+        "id": "card_c_2",
+        "concept_id": "c_2",
+        "category": "concept",
+        "title": "Conceito: Java Script",
+        "content": "[Capítulo 1 O desenvolvimento web hoje] Utilizaremos o Normalize.",
+        "explanatory": "css (http://necolas.",
+        "exploratory": "Como o conceito Java Script se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "A diferença entre os navegadores e a performance do Java Script em comparação com as suas últimas versões é assombrosa, mas em alguns casos a audiência desejada se mantém presa a esses navegadores, por complicações para",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_0_chunk_9",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_7",
+          "doc_7128bef9da78_p9_28_sec_0_chunk_4"
+        ]
+      },
+      {
+        "id": "card_c_3",
+        "concept_id": "c_3",
+        "category": "concept",
+        "title": "Conceito: Avenida Paulista",
+        "content": "[Capítulo 2 Os primeiros passos com o nosso site] </p> <p>\n\nA Avenida Paulista sempre é assunto.",
+        "explanatory": "O que será que estão falando\n\nrespeito no <a href='https://twitter.",
+        "exploratory": "Como o conceito Avenida Paulista se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "O primeiro, a Avenida Paulista, ﬁcará assim:",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_13",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_27",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_12",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_31"
+        ]
+      },
+      {
+        "id": "card_c_4",
+        "concept_id": "c_4",
+        "category": "concept",
+        "title": "Conceito: Lucida Grande",
+        "content": "[Capítulo 2 Os primeiros passos com o nosso site] A margem superior inferior está com 0, e as margens laterais em auto cuidam de centralizar o elemento na página.",
+        "explanatory": "O próximo passo é melhorar a exibição dos textos, ajustando um pouco o estilo das fontes com o seguinte código, que deve ser adicionado acima do CSS anterior:\n\nbody {\n\nfont-family: \"Lucida Grande\", \"Lucida Sans Unicode\", Verdana,\n\nsans-seri",
+        "exploratory": "Como o conceito Lucida Grande se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "font-family: \"Lucida Grande\", \"Lucida Sans Unicode\", Verdana,",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_17",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_23"
+        ]
+      },
+      {
+        "id": "card_c_5",
+        "concept_id": "c_5",
+        "category": "concept",
+        "title": "Conceito: Vila Madalena",
+        "content": "[Capítulo 2 Os primeiros passos com o nosso site] Vamos dar uma olhada nisso enquanto adicionamos algumas fotos na descrição de cada um dos lugares de São Paulo que estamos falando.",
+        "explanatory": "Vamos adicionar uma tag img entre cada h 2 e os parágrafos de cada um dos elementos .",
+        "exploratory": "Como o conceito Vila Madalena se relaciona com os demais tópicos do módulo?",
+        "ground_quote": "Um deles é a região da Vila Madalena, e o último é o Parque do Ibirapuera.",
+        "source_chunk_ids": [
+          "doc_7128bef9da78_p9_28_sec_1_chunk_27",
+          "doc_7128bef9da78_p9_28_sec_1_chunk_14"
+        ]
+      }
+    ]
+  }
+}

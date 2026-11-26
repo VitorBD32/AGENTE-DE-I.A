@@ -22,7 +22,8 @@ venv.bak/
 *.log
 .vs/
 .vscode/
-outputs/
+outputs/*
+!outputs/evaluation/
 tests/fixtures/
 *.gguf
 
@@ -38,7 +39,11 @@ tests/fixtures/
 *.pem
 .ssh
 .credentials
-# Database files
+
+# Database & temporary vector store / PDF test materials
 *.db
 *.sqlite3
 chroma_db/
+chroma_db*/
+materialpdf/
+materiaispdf/

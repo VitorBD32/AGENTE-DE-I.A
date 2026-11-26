@@ -221,16 +221,19 @@ class VectorStoreManager:
 
     def search(
         self,
-        query: str,
+        query: Optional[str] = None,
         top_k: int = 5,
         doc_id_filter: Optional[str] = None,
         min_similarity: float = 0.3,
         distance_threshold: Optional[float] = None,
+        query_text: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
         Busca semântica híbrida no banco vetorizado combinando similaridade de cosseno
         com re-ranking léxico baseado no título das seções e palavras-chave da consulta.
+        Aceita tanto `query` quanto o alias `query_text` (Código 4.1 do TCC).
         """
+        query = query if query is not None else (query_text or "")
         threshold = min_similarity if distance_threshold is None else distance_threshold
         query_embedding = embed_text(query)
         high_val_keywords, all_keywords = _extract_query_keywords(query)

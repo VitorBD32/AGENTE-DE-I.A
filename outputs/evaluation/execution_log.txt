@@ -1,0 +1,86 @@
+17:54:48 | INFO  | === Executando [LLM] em Arquitetura Limpa (Caps. 1-2) (recorte 46–63 | 18 de 489 págs) ===
+17:54:53 | INFO  | [Educom-AI][Fase 0] Iniciando ingestão vetorial do documento: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\materialpdf\Arquitetura Limpa - O Guia do Artesão para Estrutura e Design de Software - Autor (Robert C. Martin).pdf
+17:54:55 | INFO  | [Educom-AI][Fase 0] Indexados 3 chunks no ChromaDB para doc_id=doc_a8d9eb91a654_p46_63
+17:54:55 | INFO  | [Educom-AI][Fase 1] Instanciando Modelo Conceitual (taxonomia e relações)
+17:55:01 | INFO  | [Educom-AI][Fase 2] Instanciando Modelo Instrucional com CDT e Ancoragem Textual
+17:55:18 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "O objetivo da arquitetura de software é minimizar os recurso..."
+17:55:20 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "O objetivo da arquitetura de software é minimizar os recurso..."
+17:55:22 | WARNING | Gemini (gemini-3.5-flash-lite) retornou HTTP 429 (tentativa 1/4); aguardando backoff.
+17:55:26 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "O objetivo da arquitetura de software é minimizar os recurso..."
+17:55:27 | INFO  | [Educom-AI] JSON PIM gravado com sucesso em: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\outputs\evaluation\llm\arquitetura_limpa_caps_1-2.pim.json
+17:55:29 | INFO  | === Executando [EXTRACTIVE] em Arquitetura Limpa (Caps. 1-2) (recorte 46–63 | 18 de 489 págs) ===
+17:55:31 | INFO  | [Educom-AI][Fase 0] Iniciando ingestão vetorial do documento: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\materialpdf\Arquitetura Limpa - O Guia do Artesão para Estrutura e Design de Software - Autor (Robert C. Martin).pdf
+17:55:33 | INFO  | [Educom-AI][Fase 0] Indexados 3 chunks no ChromaDB para doc_id=doc_a8d9eb91a654_p46_63
+17:55:33 | INFO  | [Educom-AI][Fase 1] Instanciando Modelo Conceitual (taxonomia e relações)
+17:55:35 | INFO  | [Educom-AI][Fase 2] Instanciando Modelo Instrucional com CDT e Ancoragem Textual
+17:55:35 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:36 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:36 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:37 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:37 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:38 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:38 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:39 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:39 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:40 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:40 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:40 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:55:41 | INFO  | [Educom-AI] JSON PIM gravado com sucesso em: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\outputs\evaluation\extractive\arquitetura_limpa_caps_1-2.pim.json
+17:55:41 | INFO  | === Executando [LLM] em HTML5 e CSS3 (Caps. 1-2) (recorte 9–28 | 20 de 205 págs) ===
+17:55:43 | INFO  | [Educom-AI][Fase 0] Iniciando ingestão vetorial do documento: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\materialpdf\HTML5 e CSS3 Domine a web do futuro (Lucas Mazza).pdf
+17:55:53 | INFO  | [Educom-AI][Fase 0] Indexados 32 chunks no ChromaDB para doc_id=doc_7128bef9da78_p9_28
+17:55:53 | INFO  | [Educom-AI][Fase 1] Instanciando Modelo Conceitual (taxonomia e relações)
+17:55:56 | WARNING | Gemini (gemini-3.5-flash-lite) retornou HTTP 503 (tentativa 1/4); aguardando backoff.
+17:56:04 | INFO  | [Educom-AI][Fase 2] Instanciando Modelo Instrucional com CDT e Ancoragem Textual
+17:56:19 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "Seja um sistema interno de um banco, uma rede social, um gra..."
+17:56:22 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "A propriedade width ﬁxa a largura para 960 px, adequando o c..."
+17:56:22 | INFO  | [Educom-AI] JSON PIM gravado com sucesso em: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\outputs\evaluation\llm\html5_e_css3_caps_1-2.pim.json
+17:56:24 | INFO  | === Executando [EXTRACTIVE] em HTML5 e CSS3 (Caps. 1-2) (recorte 9–28 | 20 de 205 págs) ===
+17:56:27 | INFO  | [Educom-AI][Fase 0] Iniciando ingestão vetorial do documento: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\materialpdf\HTML5 e CSS3 Domine a web do futuro (Lucas Mazza).pdf
+17:56:33 | INFO  | [Educom-AI][Fase 0] Indexados 32 chunks no ChromaDB para doc_id=doc_7128bef9da78_p9_28
+17:56:33 | INFO  | [Educom-AI][Fase 1] Instanciando Modelo Conceitual (taxonomia e relações)
+17:56:36 | INFO  | [Educom-AI][Fase 2] Instanciando Modelo Instrucional com CDT e Ancoragem Textual
+17:56:36 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:36 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:37 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:37 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:38 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:38 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:38 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:39 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:56:39 | INFO  | [Educom-AI] JSON PIM gravado com sucesso em: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\outputs\evaluation\extractive\html5_e_css3_caps_1-2.pim.json
+17:56:39 | INFO  | === Executando [LLM] em Kubernetes (Cap. 1 e Cap. 2) (recorte 18–45 | 28 de 349 págs) ===
+17:56:42 | INFO  | [Educom-AI][Fase 0] Iniciando ingestão vetorial do documento: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\materialpdf\Kubernetes - Tudo sobre orquestração de contêineres - Autor (Casa do Código).pdf
+17:56:44 | INFO  | [Educom-AI][Fase 0] Indexados 6 chunks no ChromaDB para doc_id=doc_b64e29827908_p18_45
+17:56:44 | INFO  | [Educom-AI][Fase 1] Instanciando Modelo Conceitual (taxonomia e relações)
+17:56:53 | INFO  | [Educom-AI][Fase 2] Instanciando Modelo Instrucional com CDT e Ancoragem Textual
+17:57:17 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "Uma empresa chamada Container Corp fechou um projeto conosco..."
+17:57:19 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "A Container Corp foi fundada em 1999 e desde então é uma das..."
+17:57:22 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "Nela criamos máquinas virtuais (VMs) que são capazes de roda..."
+17:57:23 | WARNING | Gemini (gemini-3.5-flash-lite) retornou HTTP 429 (tentativa 1/4); aguardando backoff.
+17:57:27 | WARNING | Gemini (gemini-3.5-flash-lite) retornou HTTP 429 (tentativa 2/4); aguardando backoff.
+17:57:37 | INFO  | [Educom-AI][Auditoria] Citação literal confirmada: "A solução para este problema foi alugar um servidor dedicado..."
+17:57:38 | INFO  | [Educom-AI] JSON PIM gravado com sucesso em: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\outputs\evaluation\llm\kubernetes_cap_1_e_cap_2.pim.json
+17:57:40 | INFO  | === Executando [EXTRACTIVE] em Kubernetes (Cap. 1 e Cap. 2) (recorte 18–45 | 28 de 349 págs) ===
+17:57:42 | INFO  | [Educom-AI][Fase 0] Iniciando ingestão vetorial do documento: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\materialpdf\Kubernetes - Tudo sobre orquestração de contêineres - Autor (Casa do Código).pdf
+17:57:45 | INFO  | [Educom-AI][Fase 0] Indexados 6 chunks no ChromaDB para doc_id=doc_b64e29827908_p18_45
+17:57:45 | INFO  | [Educom-AI][Fase 1] Instanciando Modelo Conceitual (taxonomia e relações)
+17:57:47 | INFO  | [Educom-AI][Fase 2] Instanciando Modelo Instrucional com CDT e Ancoragem Textual
+17:57:48 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:48 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:49 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:49 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:49 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:50 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:50 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:51 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:51 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:51 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:52 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:52 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:52 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:53 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:53 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:54 | INFO  | Modo extrativo forçado ativo; utilizando sintetizador_extrativo_offline.
+17:57:54 | INFO  | [Educom-AI] JSON PIM gravado com sucesso em: D:\CIENCIAS_DA_COMPUTACAO\AGENTE-DE-I.A\outputs\evaluation\extractive\kubernetes_cap_1_e_cap_2.pim.json
+17:57:54 | INFO  | Consolidação concluída: 6 execuções registradas, 30 itens na amostra de auditoria.

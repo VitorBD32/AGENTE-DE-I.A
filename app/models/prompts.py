@@ -1,6 +1,8 @@
 """
 Prompts estruturantes do Agente Educom-AI.
-Alinhados à Component Display Theory (CDT) de Merrill (1983), Metamodelo EDUCOM.ML e RAG.
+Alinhados à Component Display Theory (CDT) de Merrill (1983), Metamodelo EDUCOM.ML, RAG
+e orientação heurística de verbos de objetivos cognitivos pela Taxonomia de Bloom revisada
+(Anderson; Krathwohl, 2001), sem impor enumeração ou restrição estrutural no esquema Pydantic.
 """
 
 # ==========================================
@@ -21,6 +23,7 @@ Extraia EXCLUSIVAMENTE com base no texto fornecido (ignore cabeçalhos de págin
 2. Até {max_concepts} conceitos atômicos principais (evite palavras genéricas isoladas e não use legendas de figuras como conceitos; prefira termos técnicos e definições reais presentes no texto).
 3. As relações conceituais direcionadas entre os conceitos extraídos usando APENAS os rótulos: "part-of", "type-of", "implies", "uses".
 4. Para cada conceito, inclua em "ground_quote" um trecho literal completo (até 220 caracteres, copiado exatamente do texto, sem reticências e sem cortar palavras ao meio) que o fundamente.
+5. Ao redigir descrições e sínteses de objetivos pedagógicos dos conceitos, oriente heuristicamente a escolha dos verbos de ação pela progressão cognitiva da Taxonomia de Bloom revisada (lembrar, compreender, aplicar, analisar, avaliar, criar), sem criar campos ou códigos adicionais fora do JSON solicitado.
 
 ```TEXTO
 {context}
@@ -100,6 +103,7 @@ Classifique e gere elementos instrucionais de acordo com as seguintes categorias
 Contexto didático recuperado:
 {retrieved_context}
 
+Oriente heuristicamente os verbos pedagógicos das sínteses e explicações pela progressão cognitiva da Taxonomia de Bloom revisada, mantendo estrita aderência ao formato JSON abaixo.
 Retorne APENAS um JSON no seguinte formato:
 {{
   "category": "concept",

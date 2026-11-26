@@ -1,0 +1,346 @@
+{
+  "metadata": {
+    "structured": true,
+    "llm_backend": "gemini/gemini-3.5-flash-lite",
+    "execution_mode": "llm",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "token_usage": {
+      "tokens_in": 6433,
+      "tokens_out": 2415,
+      "total_tokens": 8848,
+      "llm_calls": 13,
+      "llm_calls_succeeded": 13,
+      "extractive_fallback_calls": 0
+    },
+    "rag_chunks_created": 3,
+    "source_file": "D:\\CIENCIAS_DA_COMPUTACAO\\AGENTE-DE-I.A\\materialpdf\\Arquitetura Limpa - O Guia do Artesão para Estrutura e Design de Software - Autor (Robert C. Martin).pdf",
+    "processing_date": "2026-11-19T20:55:27.090226+00:00",
+    "pipeline_config": {
+      "chunk_size": 180,
+      "chunk_overlap": 40,
+      "min_similarity": 0.35,
+      "top_k_concept": 4,
+      "top_k_module": 6,
+      "strict_llm": true,
+      "force_extractive": false,
+      "git_commit": "6d9fc44"
+    },
+    "audit_stats": {
+      "total_quizzes_generated": 3,
+      "llm_quizzes_evaluated": 3,
+      "exact_quote_matches": 3,
+      "rejected_ungrounded_quizzes": 0,
+      "extractive_fallback_quizzes": 0,
+      "quote_exact_match_rate": 1.0,
+      "structural_pydantic_valid": true,
+      "structural_pydantic_compliance": "100%"
+    }
+  },
+  "conceptual_model": {
+    "domain": {
+      "domain_id": "d_01",
+      "name_domain": "Arquitetura e Design de Software"
+    },
+    "modules": [
+      {
+        "id": "sec_0",
+        "title": "que a minha descrição utópica:",
+        "summary": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema. A medida da qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+        "page_range": [
+          48,
+          49
+        ],
+        "concepts": [
+          {
+            "id": "c_0",
+            "name": "Arquitetura de software",
+            "description": "Objetiva minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+            "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+            ]
+          },
+          {
+            "id": "c_1",
+            "name": "Qualidade do design",
+            "description": "Corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+            "ground_quote": "A medida da qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_1",
+        "title": "Algumas pessoas podem achar esse resultado extraordinário.",
+        "summary": "A única maneira de seguir rápido é seguir bem. Essa é a resposta para o dilema dos executivos.",
+        "page_range": [
+          55,
+          56
+        ],
+        "concepts": [
+          {
+            "id": "c_2",
+            "name": "Produtividade",
+            "description": "Métrica de desempenho que pode sofrer declínio devido a ações dos desenvolvedores.",
+            "ground_quote": "A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de pensar como uma Lebre superconﬁante comecem a assumir a responsabilidade pela bagunça que ﬁzeram.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1",
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+              "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+            ]
+          },
+          {
+            "id": "c_3",
+            "name": "Desenvolvedores",
+            "description": "Profissionais responsáveis por assumir a responsabilidade pela bagunça gerada no sistema.",
+            "ground_quote": "Os desenvolvedores podem achar que a resposta consiste em começar de novo do zero e reprojetar sistema inteiro — mas essa é só a Lebre falando outra vez.",
+            "source_chunk_ids": []
+          },
+          {
+            "id": "c_4",
+            "name": "Excesso de confiança",
+            "description": "Atitude que causa bagunça e leva à tentativa de reformulação incorreta do projeto.",
+            "ground_quote": "O mesmo excesso de conﬁança que causou bagunça está dizendo que eles conseguirão melhorar tudo se recomeçarem a corrida.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      },
+      {
+        "id": "sec_2",
+        "title": "Considere a matriz do Presidente Dwight D.",
+        "summary": "Eu tenho dois tipos de problemas, os urgentes e os importantes. Os urgentes não são importantes e os importantes nunca são urgentes.1\n\nO primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+        "page_range": [
+          61,
+          62
+        ],
+        "concepts": [
+          {
+            "id": "c_5",
+            "name": "Comportamento do software",
+            "description": "O primeiro valor do software, considerado urgente mas nem sempre particularmente importante.",
+            "ground_quote": "O primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+              "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+            ]
+          },
+          {
+            "id": "c_6",
+            "name": "Arquitetura do software",
+            "description": "O segundo valor do software, considerado importante mas nunca particularmente urgente.",
+            "ground_quote": "O segundo valor do software — arquitetura — é importante, mas nunca é particularmente urgente.",
+            "source_chunk_ids": [
+              "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+            ]
+          }
+        ],
+        "information_items": [],
+        "instructional_elements": []
+      }
+    ],
+    "relationships": [
+      {
+        "source": "c_1",
+        "target": "c_0",
+        "source_concept_id": "c_1",
+        "target_concept_id": "c_0",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "A qualidade do design é uma medida relacionada à eficiência da construção e manutenção de sistemas ditada pela arquitetura."
+      },
+      {
+        "source": "c_4",
+        "target": "c_3",
+        "source_concept_id": "c_4",
+        "target_concept_id": "c_3",
+        "type": "implies",
+        "relation_type": "implies",
+        "description": "O excesso de confiança afeta a forma como os desenvolvedores pensam e agem no projeto."
+      },
+      {
+        "source": "c_5",
+        "target": "c_6",
+        "source_concept_id": "c_5",
+        "target_concept_id": "c_6",
+        "type": "uses",
+        "relation_type": "uses",
+        "description": "O texto contrasta os dois valores do software, comportamento e arquitetura, associando-os a diferentes níveis de urgência e importância."
+      },
+      {
+        "source": "c_2",
+        "target": "c_3",
+        "source_concept_id": "c_2",
+        "target_concept_id": "c_3",
+        "type": "part-of",
+        "relation_type": "part_of",
+        "description": "Co-ocorrência na sentença ('part-of'): A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de p"
+      }
+    ]
+  },
+  "instructional_model": {
+    "domain_id": "d_01",
+    "modules": [],
+    "quizzes": [
+      {
+        "id": "quiz_sec_0_0",
+        "module_id": "sec_0",
+        "concept_id": null,
+        "question": "De acordo com o texto, qual é o objetivo principal da arquitetura de software?",
+        "options": [
+          "A) Expandir a equipe de engenharia de forma exponencial.",
+          "B) Minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+          "C) Aumentar o número de relatórios gerados por release.",
+          "D) Garantir que o comportamento do software seja sempre urgente."
+        ],
+        "correct_answer": "B",
+        "justification": "Baseia-se diretamente no documento: \"O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.\"",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+        ]
+      },
+      {
+        "id": "quiz_sec_1_0",
+        "module_id": "sec_1",
+        "concept_id": null,
+        "question": "De acordo com o texto, qual é o objetivo principal da arquitetura de software?",
+        "options": [
+          "A) Minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+          "B) Fazer com que os desenvolvedores pensem como uma Lebre superconfiante.",
+          "C) Garantir que o comportamento do sistema seja sempre urgente e importante.",
+          "D) Permitir que os desenvolvedores recomecem o projeto do zero."
+        ],
+        "correct_answer": "A",
+        "justification": "Baseia-se diretamente no documento: \"O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.\"",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1",
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2",
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "quiz_sec_2_0",
+        "module_id": "sec_2",
+        "concept_id": null,
+        "question": "Segundo o texto apresentado, qual é o principal objetivo da arquitetura de software?",
+        "options": [
+          "A) Minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+          "B) Expandir a equipe de engenharia para atingir o sucesso expressivo.",
+          "C) Aumentar o número de releases ao longo do ano.",
+          "D) Garantir que o comportamento do software seja sempre mais urgente do que a arquitetura."
+        ],
+        "correct_answer": "A",
+        "justification": "Baseia-se diretamente no documento: \"O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.\"",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2",
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      }
+    ],
+    "cdt_cards": [
+      {
+        "id": "card_c_0",
+        "concept_id": "c_0",
+        "category": "concept",
+        "title": "Objetivo e Qualidade da Arquitetura de Software",
+        "content": "O objetivo da arquitetura de software é minimizar os recursos humanos para construir e manter o sistema. A qualidade do design mede-se pelo esforço exigido pelas demandas.",
+        "explanatory": "Se o esforço for baixo e constante, o design é bom. Se o esforço aumentar a cada nova versão, o design é considerado ruim.",
+        "exploratory": "Como o aumento do esforço a cada novo release pode indicar problemas na arquitetura do sistema?",
+        "ground_quote": "O objetivo da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_1",
+        "concept_id": "c_1",
+        "category": "concept",
+        "title": "Qualidade do design",
+        "content": "A qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente ao longo da vida do sistema.",
+        "explanatory": "Se o esforço for baixo e se mantiver assim, o design é considerado bom. Caso o esforço aumente a cada novo release, o design é ruim.",
+        "exploratory": "Como o esforço da equipe de engenharia para criar novos releases impacta a avaliação da qualidade do design?",
+        "ground_quote": "A medida da qualidade do design corresponde à medida do esforço necessário para satisfazer as demandas do cliente.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      },
+      {
+        "id": "card_c_2",
+        "concept_id": "c_2",
+        "category": "concept",
+        "title": "Produtividade no Desenvolvimento",
+        "content": "A produtividade está ligada à capacidade de seguir bem para seguir rápido, revertendo o declínio associado ao excesso de confiança e à desorganização no código.",
+        "explanatory": "O texto aponta que desenvolvedores superconfiantes geram bagunças e depois acreditam que recomeçar do zero resolverá o problema, quando na verdade repetem os mesmos erros.",
+        "exploratory": "Como a falta de responsabilidade pela bagunça no código afeta a velocidade e os custos de um projeto a longo prazo?",
+        "ground_quote": "A única maneira de reverter o declínio na produtividade e aumento no custo é fazer com que os desenvolvedores parem de pensar como uma Lebre superconﬁante comecem a assumir a responsabilidade pela bagunça que ﬁzeram.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1",
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_3",
+        "concept_id": "c_3",
+        "category": "concept",
+        "title": "Desenvolvedores",
+        "content": "Profissionais responsáveis por assumir a responsabilidade pela bagunça gerada no sistema.",
+        "explanatory": "O conceito define o papel desses profissionais com foco na responsabilização direta pelos problemas e desorganizações estruturais gerados nos sistemas que desenvolvem.",
+        "exploratory": "De que maneira a equipe de desenvolvimento pode evitar gerar desorganização estrutural no código do sistema?",
+        "ground_quote": "Os desenvolvedores podem achar que a resposta consiste em começar de novo do zero e reprojetar sistema inteiro — mas essa é só a Lebre falando outra vez.",
+        "source_chunk_ids": []
+      },
+      {
+        "id": "card_c_4",
+        "concept_id": "c_4",
+        "category": "concept",
+        "title": "Excesso de confiança",
+        "content": "Comportamento em que desenvolvedores acreditam erroneamente que conseguirão melhorar tudo e consertar problemas recomeçando um projeto do zero.",
+        "explanatory": "Atributo essencial identificado no texto: é o mesmo excesso de confiança que causou a bagunça inicial e que leva a reformular o projeto gerando os mesmos erros do original.",
+        "exploratory": "Por que recomeçar um projeto do zero motivado pelo excesso de confiança geralmente resulta na mesma bagunça do original?",
+        "ground_quote": "O mesmo excesso de conﬁança que causou bagunça está dizendo que eles conseguirão melhorar tudo se recomeçarem a corrida.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_1_chunk_1"
+        ]
+      },
+      {
+        "id": "card_c_5",
+        "concept_id": "c_5",
+        "category": "fact",
+        "title": "Comportamento do Software",
+        "content": "O comportamento do software é classificado como o primeiro valor do sistema, sendo considerado urgente, embora nem sempre particularmente importante.",
+        "explanatory": "O texto contextualiza os valores do software utilizando a matriz de Dwight D. Eisenhower, destacando que a funcionalidade imediata (comportamento) demanda atenção urgente da equipe.",
+        "exploratory": "Por que um aspecto classificado como urgente nem sempre é considerado o mais importante para a longevidade do sistema?",
+        "ground_quote": "O primeiro valor do software — comportamento — é urgente, mas nem sempre é particularmente importante.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0",
+          "doc_a8d9eb91a654_p46_63_sec_2_chunk_2"
+        ]
+      },
+      {
+        "id": "card_c_6",
+        "concept_id": "c_6",
+        "category": "concept",
+        "title": "Objetivo da Arquitetura de Software",
+        "content": "O objetivo principal da arquitetura de software é minimizar os recursos humanos necessários para construir e manter um determinado sistema ao longo do tempo.",
+        "explanatory": "A qualidade do design é medida pelo esforço exigido para atender às demandas do cliente. Se o esforço for baixo e permanecer assim, o design é bom; se aumentar a cada nova versão, o design é ruim.",
+        "exploratory": "Como você avaliaria a qualidade do design em um projeto onde a equipe precisa de cada vez mais pessoas para entregar novas versões?",
+        "ground_quote": "O segundo valor do software — arquitetura — é importante, mas nunca é particularmente urgente.",
+        "source_chunk_ids": [
+          "doc_a8d9eb91a654_p46_63_sec_0_chunk_0"
+        ]
+      }
+    ]
+  }
+}
